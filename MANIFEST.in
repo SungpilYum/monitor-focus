@@ -1,6 +1,7 @@
 include README.md README.ko.md LICENSE THIRD_PARTY_NOTICES.md
 include pytest.ini conftest.py test_*.py requirements*.txt start.ps1
 include Start*.cmd
+include Monitor*.vbs
 recursive-include assets *.ico
 recursive-include assets *.png
 recursive-include docs *.md

@@ -1,2 +1,4 @@
 Set-Location -LiteralPath $PSScriptRoot
-& "$PSScriptRoot\.venv\Scripts\python.exe" "$PSScriptRoot\monitor_focus.py"
+$focusPython = Join-Path $PSScriptRoot '.venv\Scripts\pythonw.exe'
+$focusScript = Join-Path $PSScriptRoot 'monitor_focus.py'
+Start-Process -FilePath $focusPython -ArgumentList ('"' + $focusScript + '"') -WorkingDirectory $PSScriptRoot

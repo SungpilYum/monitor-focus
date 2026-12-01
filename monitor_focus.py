@@ -2,6 +2,18 @@
 import json
 import random
 import sys
+
+# Some uv-managed Windows pythonw redirectors launch a console-subsystem
+# python.exe. Detach this process only; never hide/close a shared terminal.
+def detach_console():
+    if sys.platform == 'win32':
+        import ctypes
+        ctypes.windll.kernel32.FreeConsole()
+
+
+if __name__ == '__main__':
+    detach_console()
+
 import time
 import threading
 import hashlib
@@ -1005,6 +1017,7 @@ class Window(QMainWindow):
 
 
 def main():
+    detach_console()
     app = QApplication(sys.argv)
     app.setApplicationName('Monitor Focus')
     DATA.mkdir(parents=True,exist_ok=True)

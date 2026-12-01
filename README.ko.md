@@ -41,8 +41,10 @@ py -3.12 -m venv .venv
 별도 Python 없이 실행하는 독립 EXE 배포판은 아직 없습니다.
 위 EXE는 가상환경에 만들어지는 실행용 런처입니다.
 
-설치 후에는 폴더의 **Start Monitor Focus.cmd**를 더블클릭하면 됩니다.
+설치 후에는 **Monitor Focus.vbs**를 더블클릭하면 콘솔 창 없이 실행합니다.
+Windows Script Host를 사용할 수 없으면 **Start Monitor Focus.cmd**를 사용합니다.
 이미 실행 중이면 기존 창을 엽니다. 위 절차로 만든 `.venv`가 필요합니다.
+바탕화면 바로가기에서 `pythonw.exe`를 직접 실행하는 방법도 콘솔 창이 없습니다.
 
 ## 처음 사용하기
 
