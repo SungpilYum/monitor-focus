@@ -56,6 +56,10 @@ The installer obtains the gaze engine from a pinned upstream Git commit; do
 not remove Git from PATH during installation. There is no standalone `.exe`
 release yet. The `monitor-focus.exe` above is the Python environment's launcher.
 
+After installation, double-click **Start Monitor Focus.cmd** in the repository
+folder to launch the app without typing a command. Repeated launches open the
+existing window. This launcher expects the `.venv` created above.
+
 For a version-pinned development environment:
 
 ```powershell
