@@ -1042,6 +1042,12 @@ def main():
             connection.deleteLater()
     server.newConnection.connect(activate_existing)
     window.show()
+    # A hidden script host's initial show flag can also hide the first GUI
+    # window. Show again after that startup flag has been consumed.
+    def reveal_window():
+        window.hide()
+        window.show_window()
+    QTimer.singleShot(0,reveal_window)
     return app.exec()
 
 
