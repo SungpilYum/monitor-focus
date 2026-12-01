@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monitor-focus-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Head-first webcam tracking that gently dims other monitors while you focus."
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -33,4 +33,4 @@ dev = ["pytest>=8.2,<10", "build>=1.2"]
 monitor-focus = "monitor_focus:main"
 
 [tool.setuptools]
-py-modules = ["app_ui", "dimming", "fusion", "i18n", "live_monitor", "monitor_focus", "profiles", "reconstruction"]
+py-modules = ["app_ui", "boundaries", "dimming", "fusion", "i18n", "live_monitor", "monitor_focus", "profiles", "reconstruction"]

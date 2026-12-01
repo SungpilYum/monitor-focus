@@ -6,6 +6,25 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '경계에서는 새 화면으로 전환하지 않습니다.':'Boundary observations do not switch to another screen.',
+    '내부 확정 비율: ':'Confident interior coverage: ',
+    '새 경계 버퍼를 사용하려면 한 번 재보정해 주세요.':'Recalibrate once to enable the new boundary buffers.',
+    '화면 전환 민감도 (9점 경계 보정 후 적용)':'Screen-switch sensitivity (requires 9-point calibration)',
+    '낮음 · 집중을 오래 유지':'Low · hold focus longer', '보통':'Normal',
+    '높음 · 좁은 경계 버퍼':'High · narrower boundary buffer',
+    ' | 9점 경계 버퍼 활성':' | 9-point boundary buffers active',
+    ' | 새 경계 버퍼는 9점 재보정이 필요합니다.':' | Recalibrate 9 points to enable boundary buffers.',
+    '화면 경계 버퍼: 기존 집중 유지':'Screen-edge buffer: holding focus',
+    '화면 내부: 확실한 모니터 판정':'Screen interior: confident match',
+    '화면 사이 버퍼: 기존 집중 유지':'Between screens: holding focus',
+    '방향 불확실: 기존 집중 유지':'Uncertain direction: holding focus',
+    '경계에서 기존 집중을 유지합니다. 어둡기는 더 증가하지 않습니다.':'Holding focus at the boundary. Dimming is paused.',
+    '기존 정확도를 유지하여 9점 경계 모델로 전환했습니다.':'Validation accuracy was preserved; 9-point boundary rules are now active.',
+    '화면 경계를 구분할 수 없습니다. 모서리를 다시 보정해 주세요.':'Cannot separate the screen boundaries. Recalibrate the corners.',
+    '9점 경계 보정이 필요합니다.':'9-point boundary calibration is required.',
+    '보정 표적의 모니터를 찾을 수 없습니다.':'Cannot find the screen for a calibration target.',
+    '경계 표적의 유효 표본이 부족합니다. 다시 보정해 주세요.':'Not enough usable samples at a boundary target. Please recalibrate.',
+    '경계 보정 표본과 표적 수가 일치하지 않습니다.':'Boundary samples and targets do not match.',
     '자리 비움':'Away', '자리 비움 · 전체 화면 디밍':'Away · dimming all screens',
     '얼굴이 안 보일 때 전체 디밍까지 대기 시간 (초)':'Dim all screens after no face is detected (seconds)',
     '얼굴이 보이지 않아 모든 화면을 부드럽게 어둡게 합니다.':'No face detected. Gently dimming every screen.',
@@ -138,6 +157,9 @@ def tr(text):
     result = re.sub(r'(\d+)번 화면에 집중 중 · 나머지 화면을 부드럽게 어둡게 합니다\.',
                     r'Focused on screen \1 · gently dimming the others.',result)
     result = re.sub(r'(\d+)번 화면을 바라보고 있어요\.',r'Looking at screen \1.',result)
+    result = re.sub(r'(\d+)번 화면의 9점 경계 보정을 완료해 주세요\.',r'Complete 9-point boundary calibration for screen \1.',result)
+    result = re.sub(r'(\d+)번 화면의 흔들림이 경계 범위보다 큽니다\. 자세를 안정시키고 다시 보정해 주세요\.',
+                    r'Screen \1 has too much tracking jitter. Steady your posture and recalibrate.',result)
     result = re.sub(r'(\d+)번 화면',r'Screen \1',result)
     result = re.sub(r'모니터 (\d+)',r'Screen \1',result)
     result = re.sub(r'(\d+)번: ',r'Screen \1: ',result)

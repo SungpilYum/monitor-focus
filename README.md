@@ -17,6 +17,9 @@ twice as fast as they dim.
   eye measurements when available. Missing eyes do not discard a usable head pose.
 - **Personal screen mapping:** calibration links observed directions directly
   to monitor identities instead of requiring accurate pixel-level gaze tracking.
+- **Noise-based edge buffers:** 9-point calibration measures screen boundaries
+  and within-target jitter separately. Screen edges, gaps and uncertain directions
+  hold the existing focus and pause deepening instead of restoring every screen.
 - **Progressive dimming:** sustained focus makes other screens darker over time.
 - **Away dimming:** after no face has been detected for 5 seconds, all screens
   gently dim. When a face returns, every screen brightens at the faster restore
@@ -76,6 +79,10 @@ For a version-pinned development environment:
 3. Choose **Recalibrate** and naturally look at each dot. A separate accuracy
    check follows automatically. Short captures may extend; Space retries a
    point and Esc cancels the current attempt.
+   The head-first method uses 9 training targets and 5 separate validation targets
+   per screen (about 50 seconds per screen). An existing profile needs one new
+   9-point calibration to enable boundary buffers; its old model stays usable
+   until a new model is accepted.
 4. Use **Start focus** to enable tracking and dimming. The same button becomes
    **Stop focus**. Calibration/checking starts the camera if needed.
 5. Use **Check accuracy** after posture or lighting changes. If the camera or
@@ -102,6 +109,38 @@ The tray menu offers Open, Start/Stop focus, Settings, and Quit. Launching the
 app again opens the existing window instead of starting another camera session.
 
 ## Calibration and validation
+
+### Boundary-aware focus (v0.2)
+
+Nine targets cover the center, four corners and four edge midpoints (3% inset).
+The model fits a convex polygon in yaw/pitch space for each screen. Buffer widths
+use twice the 95th-percentile jitter projected perpendicular to each edge, with
+a 0.15-degree noise floor. Only differences within the same target/session count
+as jitter. Different target directions are never treated as measurement noise.
+No 3D monitor plane or physical screen dimensions are required.
+
+In Settings, **Screen-switch sensitivity** chooses a 3× / 2× / 1.25× noise multiplier
+for Low / Normal / High. The control becomes available after boundary calibration.
+Overlapping regions are treated conservatively as buffers. A model is rejected
+if noise consumes its calibrated center, targets are missing, or validation has
+less than 70% confident interior coverage on any screen.
+
+Once focus is established, edges, inter-screen gaps, out-of-range directions and
+missing gaze features keep the existing focus while a face remains observable.
+The actual displayed darkness and the concentration clock both pause. A clear
+interior match on another screen must persist for 0.2 seconds and at least three
+observations to release focus; the new screen then starts its normal focus delay.
+Short false switches and boundary oscillation do not reset concentration.
+Face absence still follows the away-dimming rule; camera failure or Stop restores
+all screens. Before initial focus, buffers never acquire a screen.
+
+Legacy sessions/models are preserved. Boundary geometry uses only accepted
+9-point sessions, and the prior model is backed up on the first schema upgrade.
+That one-time upgrade may tie existing accuracy, but cannot lower the mean score
+and must pass the per-screen accuracy/coverage checks. Later boundary calibrations
+again require the normal accuracy improvement. Recognition accuracy includes a
+unique in-screen boundary match; **confident interior coverage** separately reports
+how often an observation was decisive enough to acquire/switch screens.
 
 Each accepted session adds numeric training samples to its profile. Validation
 samples are kept separately and never used to fit the model. Sessions/screens

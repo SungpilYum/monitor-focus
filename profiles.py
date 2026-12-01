@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 from eye_tracker.gaze.model import GazeModel
 from eye_tracker.types import monitor_at, virtual_bounds
+from boundaries import BoundaryModel, fit_boundaries, KIND, SCHEMA
 
 
 class MonitorDirectionModel:
@@ -51,12 +52,13 @@ class MonitorDirectionModel:
 
 
 def model_from_dict(data):
-    return (MonitorDirectionModel.from_dict(data) if data.get('kind') == 'monitor-direction-v1'
+    return (BoundaryModel.from_dict(data) if data.get('kind')==KIND else
+            MonitorDirectionModel.from_dict(data) if data.get('kind') == 'monitor-direction-v1'
             else GazeModel.from_dict(data))
 
 
 def upgrade_direction_mapping(profile,monitors):
-    if (not profile.get('model') or profile['model'].get('kind') == 'monitor-direction-v1' or
+    if (not profile.get('model') or profile['model'].get('kind') in ('monitor-direction-v1',KIND) or
             not profile.get('sessions') or not profile.get('validation')):
         return profile
     old = model_from_dict(profile['model'])
@@ -74,11 +76,13 @@ def upgrade_direction_mapping(profile,monitors):
     return updated
 
 
-def diagnose_monitor(model,features,monitors):
+def diagnose_monitor(model,features,monitors,sensitivity='normal'):
     if model is None:
         return {'monitor':None,'reason':'채택된 보정 모델 없음'}
     if features is None:
         return {'monitor':None,'reason':'방향 측정 없음'}
+    if isinstance(model,BoundaryModel):
+        return model.diagnose(features,monitors,sensitivity)
     if isinstance(model,MonitorDirectionModel):
         return model.diagnose(features,monitors)
     features = np.asarray(features)
@@ -102,19 +106,23 @@ def predict_monitor(model, features, monitors):
 
 def evaluate(model, sessions, monitors):
     # Equal weight per session and monitor, never by the number of camera frames.
-    per_monitor = {}
+    per_monitor,coverage = {},{}
     for monitor in monitors:
-        scores = []
+        scores,decisions = [],[]
         for rows in sessions:
             subset = [r for r in rows if r['expected'] == monitor.index]
             if subset:
-                scores.append(sum(predict_monitor(model, r['features'], monitors) == monitor.index
-                                  for r in subset) / len(subset))
+                results = [diagnose_monitor(model,r['features'],monitors) for r in subset]
+                scores.append(sum((r.get('region_monitor') if isinstance(model,BoundaryModel)
+                                   else r['monitor'])==monitor.index for r in results)/len(subset))
+                decisions.append(sum(r['monitor'] is not None for r in results)/len(subset))
         if not scores:
             raise ValueError('검증에 모든 모니터가 포함되어야 합니다.')
         per_monitor[str(monitor.index+1)] = float(np.mean(scores))
+        coverage[str(monitor.index+1)] = float(np.mean(decisions))
     return {'accuracy': float(np.mean(list(per_monitor.values()))),
-            'per_monitor': per_monitor}
+            'per_monitor': per_monitor,'decision_coverage':float(np.mean(list(coverage.values()))),
+            'per_monitor_decision_coverage':coverage}
 
 
 def should_promote(old, new):
@@ -123,6 +131,17 @@ def should_promote(old, new):
     return (new['accuracy'] > old['accuracy'] + .005 and
             all(score >= old['per_monitor'][key] - .02
                 for key, score in new['per_monitor'].items()))
+
+
+def should_adopt_boundary(current,candidate,old,new):
+    """One-time schema upgrade may tie accuracy, but must preserve it and have usable cores."""
+    if current is None or old is None or not isinstance(candidate,BoundaryModel) or isinstance(current,BoundaryModel):
+        return False
+    return (new['accuracy']>=.85 and min(new['per_monitor'].values())>=.70 and
+            new.get('decision_coverage',0)>=.70 and
+            min(new.get('per_monitor_decision_coverage',{'all':0}).values())>=.70 and
+            (old is None or (new['accuracy']>=old['accuracy']-1e-9 and
+             all(v>=old['per_monitor'][k]-.02 for k,v in new['per_monitor'].items()))))
 
 
 def fit_sessions(sessions, monitors):
@@ -140,6 +159,8 @@ def fit_sessions(sessions, monitors):
     if count not in (6, 8, 12) or any(len(row) != count for row in x):
         raise ValueError('서로 다른 추정 방식의 보정 표본은 섞을 수 없습니다.')
     if count == 6:
+        if any(s.get('boundary_schema')==SCHEMA for s in sessions):
+            return fit_boundaries(sessions,monitors)
         features,targets = np.asarray(x),np.asarray(y)
         labels = [monitor_at(monitors,*point) for point in targets]
         regions = []

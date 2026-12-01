@@ -35,6 +35,8 @@ from eye_tracker.vision.backends import create_backend
 from profiles import (ProfileStore, fit_sessions, evaluate, should_promote, predict_monitor,
                       model_from_dict, diagnose_monitor)
 from profiles import upgrade_direction_mapping
+from profiles import should_adopt_boundary
+from boundaries import BoundaryModel, BoundaryFocus, SCHEMA
 from reconstruction import ReconstructionBackend, VERSION
 from fusion import FusionBackend, VERSION as FUSION_VERSION
 from live_monitor import LiveMonitor, preview_image
@@ -178,9 +180,10 @@ class Target(QWidget):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor('#18202b'))
         p.setPen(QColor('white'))
-        p.drawText(30, 45, tr(self.message))
-        p.drawText(30, 75, tr('점을 자연스럽게 바라보세요. Esc: 취소'))
-        p.drawText(30, 105, tr(self.detail))
+        info_y = self.height()-95 if self.point[1]<.25 else 45
+        p.drawText(30, info_y, tr(self.message))
+        p.drawText(30, info_y+30, tr('점을 자연스럽게 바라보세요. Esc: 취소'))
+        p.drawText(30, info_y+60, tr(self.detail))
         p.setBrush(QColor('#5ee9b5'))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(int(self.width()*self.point[0])-14,
@@ -337,6 +340,14 @@ class Window(QMainWindow):
         self.absence_delay.setRange(1,600)
         self.absence_delay.setValue(settings.get('absence_delay_seconds',5.))
         box.addWidget(self.absence_delay)
+        box.addWidget(QLabel('화면 전환 민감도 (9점 경계 보정 후 적용)'))
+        self.transition_sensitivity = QComboBox()
+        self.transition_sensitivity.addItem('낮음 · 집중을 오래 유지','low')
+        self.transition_sensitivity.addItem('보통','normal')
+        self.transition_sensitivity.addItem('높음 · 좁은 경계 버퍼','high')
+        self.transition_sensitivity.setCurrentIndex(max(0,self.transition_sensitivity.findData(
+            settings.get('transition_sensitivity','normal'))))
+        box.addWidget(self.transition_sensitivity)
         self.enabled = QCheckBox('자동 디밍 사용 (다른 화면·판단 불가 시 전체 복원)')
         box.addWidget(self.enabled)
         restore = QPushButton('전체 복원 및 자동 디밍 끄기')
@@ -345,6 +356,7 @@ class Window(QMainWindow):
         for control in (self.hold_time, self.strength, self.gap_time,self.focus_ramp,self.fade_time,self.absence_delay):
             control.valueChanged.connect(self.settings_changed)
         self.enabled.toggled.connect(self.reset_dimming)
+        self.transition_sensitivity.currentIndexChanged.connect(self.settings_changed)
         self.dwell = Dwell(self.hold_time.value(), self.gap_time.value())
         self.status = QLabel('카메라 시작 → 보정 → 별도 검증 순서로 진행하세요.')
         self.status.setWordWrap(True)
@@ -493,7 +505,10 @@ class Window(QMainWindow):
         elif self.mode:
             self.dashboard.message.setText('화면에 표시되는 점을 자연스럽게 바라봐 주세요.')
         elif not running:
-            self.dashboard.message.setText('작동 시작을 눌러 집중을 시작하세요.' if self.model else '재보정으로 화면을 먼저 연결해 주세요.')
+            self.dashboard.message.setText(
+                '새 경계 버퍼를 사용하려면 한 번 재보정해 주세요.'
+                if self.model and self.engine.currentData()==FUSION_VERSION and not isinstance(self.model,BoundaryModel)
+                else '작동 시작을 눌러 집중을 시작하세요.' if self.model else '재보정으로 화면을 먼저 연결해 주세요.')
         elif not self.model:
             self.dashboard.message.setText('화면 연결이 필요합니다. 재보정을 진행해 주세요.')
         else:
@@ -555,11 +570,15 @@ class Window(QMainWindow):
 
     def refresh_profile_info(self):
         p = self.profile
+        accepted_score = p.get('accepted_score') or (p.get('mapping_upgrade') or {}).get('after')
         suffix = '' if p['context'] in (None, self.context()) else ' | 현재 카메라·배치와 다름: 새 프로필을 만드세요'
         self.profile_info.setText(f"채택 누적 {len(p['sessions'])}회 / 완료 시도 {p['attempts']}회" +
             (' | 기존 보정 모델 있음 (원본 학습 데이터 없음)' if p['model'] and not p['sessions'] else '') +
-            (f" | 모니터 연결 검증 {p['mapping_upgrade']['after']['accuracy']:.1%}"
-             if p.get('mapping_upgrade') else '') + suffix)
+            (f" | 모니터 연결 검증 {accepted_score['accuracy']:.1%}"
+             if accepted_score else '') +
+            (' | 9점 경계 버퍼 활성' if isinstance(self.model,BoundaryModel) else
+             ' | 새 경계 버퍼는 9점 재보정이 필요합니다.') + suffix)
+        self.transition_sensitivity.setEnabled(isinstance(self.model,BoundaryModel))
 
     def set_profile_locked(self, locked):
         locked = locked or (self.worker is not None and self.worker.isRunning())
@@ -589,9 +608,13 @@ class Window(QMainWindow):
         self.sync_dashboard()
 
     def reset_dimming(self, *_, immediate=False):
-        self.dwell = Dwell(self.hold_time.value(), self.gap_time.value())
+        self.dwell = self.make_focus_controller()
         self.face_absence = FaceAbsence()
         self.apply_dimming(None,immediate=immediate)
+
+    def make_focus_controller(self):
+        cls = BoundaryFocus if isinstance(self.model,BoundaryModel) else Dwell
+        return cls(self.hold_time.value(),self.gap_time.value())
 
     def settings_changed(self, *_):
         self.reset_dimming()
@@ -604,7 +627,8 @@ class Window(QMainWindow):
             'gap_seconds': self.gap_time.value(),
             'focus_ramp_seconds':self.focus_ramp.value(),'fade_seconds':self.fade_time.value(),
             'language':self.language_select.currentData(),
-            'absence_delay_seconds':self.absence_delay.value()
+            'absence_delay_seconds':self.absence_delay.value(),
+            'transition_sensitivity':self.transition_sensitivity.currentData()
         }), encoding='utf-8')
 
     def apply_dimming(self, active, now=None, valid=True, immediate=False, absent=False):
@@ -617,7 +641,10 @@ class Window(QMainWindow):
             fraction = 1.
         darkness = self.strength.value()/100*fraction
         for index, overlay in enumerate(self.overlays):
-            overlay.set_darkness(0 if not absent and (active is None or index == active) else darkness,immediate)
+            if isinstance(self.model,BoundaryModel) and active is not None and not valid and not absent:
+                overlay.set_darkness(overlay.fader.current,immediate=True)
+            else:
+                overlay.set_darkness(0 if not absent and (active is None or index == active) else darkness,immediate)
         if changed_absence:
             self.sync_dashboard()
 
@@ -642,6 +669,7 @@ class Window(QMainWindow):
                 self.model = model_from_dict(self.profile['model'])
                 self.status.setText('저장된 보정을 불러왔습니다. 카메라 위치·자세가 바뀌었다면 다시 보정하세요.')
             self.refresh_profile_info()
+            self.reset_dimming()
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -735,8 +763,13 @@ class Window(QMainWindow):
         self.reset_dimming()
         self.set_profile_locked(True)
         points = [(0.5,0.5),(0.18,0.18),(0.82,0.18),(0.18,0.82),(0.82,0.82)]
+        if mode=='calibrate' and self.engine.currentData()==FUSION_VERSION:
+            points = [(.5,.5),(.03,.03),(.5,.03),(.97,.03),(.97,.5),
+                      (.97,.97),(.5,.97),(.03,.97),(.03,.5)]
         if mode in ('validate', 'candidate_validate'):
-            points = [(0.32,0.4),(0.68,0.6),(0.5,0.5)]
+            points = ([(.5,.5),(.2,.3),(.8,.3),(.2,.7),(.8,.7)]
+                      if self.engine.currentData()==FUSION_VERSION else
+                      [(0.32,0.4),(0.68,0.6),(0.5,0.5)])
         self.tasks = [(m,p) for m in self.monitors for p in points]
         if mode == 'validate':
             random.Random(42).shuffle(self.tasks)
@@ -828,7 +861,8 @@ class Window(QMainWindow):
             mode,self.pending_session = self.pending_session,None
             self.begin(mode)
             self.sync_dashboard()
-        mapping = diagnose_monitor(self.model,obs.features if obs.usable else None,self.monitors)
+        mapping = diagnose_monitor(self.model,obs.features if obs.usable else None,self.monitors,
+                                   self.transition_sensitivity.currentData())
         presence = None if obs.blind or self.mode or not self.enabled.isChecked() else obs.face_present
         absent = self.face_absence.update(presence,now,self.absence_delay.value())
         if now - self.last_diagnostic_save >= 2:
@@ -848,6 +882,8 @@ class Window(QMainWindow):
                 pass
         guess = mapping['monitor']
         blink = bool(obs.blink)
+        if absent:
+            self.dwell = self.make_focus_controller()
         active = self.dwell.update(guess, now, blink=blink)
         if self.mode:
             if self.waiting_for_retry:
@@ -865,6 +901,7 @@ class Window(QMainWindow):
                     self.point_failures[reason] = self.point_failures.get(reason, 0) + 1
                 if self.mode in ('validate', 'candidate_validate'):
                     self.rows.append({'expected':m.index, 'predicted':guess,
+                                      'target':list(m.rect.denormalize(*p)),
                                       'features':obs.features.tolist() if obs.usable else None,
                                       'usable':bool(obs.usable), 'inference_ms':obs.inference_ms})
                 self.target.detail = (f'유효 표본 {self.point_count}/12 | {self.tracking_reason}' +
@@ -873,7 +910,7 @@ class Window(QMainWindow):
                 self.target.update()
             return
         self.apply_dimming(None if absent else active if self.enabled.isChecked() else None,now,
-                           valid=guess is not None and not blink,absent=absent)
+                           valid=guess is not None and guess==active and not blink,absent=absent)
         state = '판단 불가' if active is None else f'모니터 {active+1}'
         if absent:
             state = '자리 비움 · 전체 화면 디밍'
@@ -891,12 +928,15 @@ class Window(QMainWindow):
             target = max((o.fader.target for o in self.overlays),default=0.)
             state += f' | 디밍 집중 {self.focus_depth.elapsed:.1f}초 · 목표 어둡기 {target:.0%}'
         if self.worker is not None:
-            self.dashboard.map.active = guess
+            self.dashboard.map.active = (active if isinstance(self.model,BoundaryModel) and
+                                         active is not None else guess)
             self.dashboard.map.update()
             if absent:
                 message = '얼굴이 보이지 않아 모든 화면을 부드럽게 어둡게 합니다.'
             elif self.model is None:
                 message = '화면 연결이 필요합니다. 재보정을 진행해 주세요.'
+            elif isinstance(self.model,BoundaryModel) and active is not None and guess!=active:
+                message = '경계에서 기존 집중을 유지합니다. 어둡기는 더 증가하지 않습니다.'
             elif guess is None:
                 message = '시선을 옮겨도 괜찮아요. 화면을 밝게 유지합니다.'
             elif self.dimmed_active is not None:
@@ -918,6 +958,8 @@ class Window(QMainWindow):
         if mode == 'calibrate':
             self.pending = {'samples':self.samples, 'targets':self.targets,
                             'created':time.strftime('%Y-%m-%d %H:%M:%S')}
+            if self.engine.currentData()==FUSION_VERSION:
+                self.pending['boundary_schema'] = SCHEMA
             try:
                 self.candidate_model = fit_sessions(self.profile['sessions'] + [self.pending], self.monitors)
             except Exception as exc:
@@ -931,16 +973,17 @@ class Window(QMainWindow):
         else:
             self.set_profile_locked(False)
             total = len(self.rows)
-            accuracy = sum(r['expected']==r['predicted'] for r in self.rows)/max(1,total)
-            report = {'accuracy':accuracy, 'frames':total, 'layout':self.signature,
-                      'per_monitor':{str(m.index+1):self.score(m.index) for m in self.monitors},
-                      'rows':self.rows}
+            metrics = evaluate(self.model,[self.rows],self.monitors)
+            accuracy = metrics['accuracy']
+            report = {**metrics,'frames':total,'layout':self.signature,'rows':self.rows}
             path = DATA / f'validation-{time.strftime("%Y%m%d-%H%M%S")}.json'
             path.write_text(json.dumps(report, indent=2), encoding='utf-8')
             self.status.setText(f'검증 정확도 {accuracy:.1%}\n결과 파일: {path}')
             self.sync_dashboard()
-            detail = '\n'.join(f"{m.index+1}번 화면  {self.score(m.index)['accuracy']:.1%}"
+            detail = '\n'.join(f"{m.index+1}번 화면  {metrics['per_monitor'][str(m.index+1)]:.1%}"
                                for m in self.monitors)
+            if isinstance(self.model,BoundaryModel):
+                detail += f"\n내부 확정 비율: {metrics['decision_coverage']:.1%}\n경계에서는 새 화면으로 전환하지 않습니다."
             QMessageBox.information(self, tr('검증 완료'),tr(
                 f'인식 정확도 {accuracy:.1%}\n\n{detail}\n\n'
                 '이번 응시 검사 결과입니다. 평소 사용감과 함께 확인해 주세요.'))
@@ -950,12 +993,21 @@ class Window(QMainWindow):
             validation = self.profile['validation'] + [self.rows]
             baseline = evaluate(self.model, validation, self.monitors) if self.model else None
             candidate = evaluate(self.candidate_model, validation, self.monitors)
-            accepted = should_promote(baseline, candidate)
+            upgrade = should_adopt_boundary(self.model,self.candidate_model,baseline,candidate)
+            accepted = (should_promote(baseline, candidate) or upgrade)
+            if isinstance(self.candidate_model,BoundaryModel):
+                accepted = (accepted and candidate.get('decision_coverage',0)>=.70 and
+                            min(candidate.get('per_monitor_decision_coverage',{'all':0}).values())>=.70)
             # No changes to the live profile/model until the atomic save succeeds.
             updated = dict(self.profile)
             updated['attempts'] += 1
             updated['last_result'] = {'accepted':accepted, 'baseline':baseline, 'candidate':candidate}
+            if upgrade:
+                updated['last_result']['policy'] = 'boundary-upgrade-noninferior'
             if accepted:
+                updated['accepted_score'] = candidate
+                if upgrade:
+                    updated['previous_boundary_model'] = self.profile['model']
                 updated.update(context=self.context(), model=self.candidate_model.to_dict(),
                     sessions=self.profile['sessions'] + [self.pending], validation=validation)
             self.store.save(self.profile_select.currentData(), updated)
@@ -965,8 +1017,11 @@ class Window(QMainWindow):
             previous = '없음' if baseline is None else f"{baseline['accuracy']:.1%}"
             detail = '\n'.join(f'{k}번: {v:.1%}' for k,v in candidate['per_monitor'].items())
             message = (f"{'새 보정 채택' if accepted else '새 보정 폐기 · 기존 모델 유지'}\n"
-                       f"동일 검증에서 기존 {previous} → 후보 {candidate['accuracy']:.1%}\n{detail}\n"
-                       '더 나은 결과를 보이는 보정만 누적합니다.')
+                       f"동일 검증에서 기존 {previous} → 후보 {candidate['accuracy']:.1%}\n{detail}\n" +
+                       ('기존 정확도를 유지하여 9점 경계 모델로 전환했습니다.' if accepted and upgrade else
+                        '더 나은 결과를 보이는 보정만 누적합니다.'))
+            if isinstance(self.candidate_model,BoundaryModel):
+                message += f"\n내부 확정 비율: {candidate['decision_coverage']:.1%}"
             self.cancel()
             self.refresh_profile_info()
             QMessageBox.information(self, tr('누적 보정 결과'), tr(message))
