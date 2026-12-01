@@ -1,0 +1,135 @@
+# Monitor Focus
+
+**Keep your attention on one screen. Let the others gently fade.**
+
+English · [한국어](README.ko.md)
+
+Monitor Focus is a Windows system-tray app for multi-monitor workspaces.
+It uses an ordinary webcam to estimate which screen you are focusing on,
+then gradually dims the other screens. Look around and they brighten again,
+twice as fast as they dim.
+
+![Monitor Focus dashboard in English](assets/dashboard-en.png)
+
+## Features
+
+- **Head-first tracking:** Kalman fusion prioritizes head direction and adds
+  eye measurements when available. Missing eyes do not discard a usable head pose.
+- **Personal screen mapping:** calibration links observed directions directly
+  to monitor identities instead of requiring accurate pixel-level gaze tracking.
+- **Progressive dimming:** sustained focus makes other screens darker over time.
+- **Away dimming:** after no face has been detected for 5 seconds, all screens
+  gently dim. When a face returns, every screen brightens at the faster restore
+  rate and normal focus detection starts again. Adjust the delay in Settings.
+- **Three main actions:** Start/Stop focus, Recalibrate, and Check accuracy.
+- **Persistent profiles:** accepted calibration sessions accumulate. Candidates
+  are kept only when they pass the validation rules.
+- **English and Korean:** switch immediately in Settings; the choice is saved.
+- **Optional live monitoring:** camera preview, estimated 3D head pose and
+  head/eye/fused direction arrows.
+- **System tray:** closing the window keeps the app running. Use Quit in the
+  tray menu to release the camera and restore all screens.
+
+## Requirements
+
+- Windows 10/11, a webcam, and at least two displays in extended-desktop mode.
+- Python **3.12 recommended** and Git available on PATH.
+- Internet access for initial dependency installation. Tracking runs locally.
+
+This is an early desktop prototype. Webcam placement, reflections, lighting,
+head pose and display arrangement affect performance. It estimates attention;
+it is not a precision or medical eye tracker. The 3D view shows a canonical
+face model fitted to your estimated pose, not a personalized anatomical scan.
+
+## Install and run
+
+Clone or download the repository. In PowerShell, from its directory:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\monitor-focus.exe
+```
+
+The installer obtains the gaze engine from a pinned upstream Git commit; do
+not remove Git from PATH during installation. There is no standalone `.exe`
+release yet. The `monitor-focus.exe` above is the Python environment's launcher.
+
+For a version-pinned development environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+```
+
+## First use
+
+1. Open **Settings (⚙)** and choose **English** or **한국어** under Language.
+2. Fix the webcam in its usual position. Select a camera/profile in Settings
+   if the defaults do not match your setup.
+3. Choose **Recalibrate** and naturally look at each dot. A separate accuracy
+   check follows automatically. Short captures may extend; Space retries a
+   point and Esc cancels the current attempt.
+4. Use **Start focus** to enable tracking and dimming. The same button becomes
+   **Stop focus**. Calibration/checking starts the camera if needed.
+5. Use **Check accuracy** after posture or lighting changes. If the camera or
+   display layout changes, create a separate profile and recalibrate.
+
+All timing, maximum darkness, camera/profile controls, detailed diagnostics,
+tracking methods and 3D monitoring live in Settings. Default dimming begins
+after 3 seconds of sustained focus, starts at 25% of the maximum darkness,
+and deepens over 30 seconds. Brightening uses twice the opacity change rate.
+Existing user settings are preserved across upgrades.
+
+Away dimming uses received camera observations, not just an inability to map a
+gaze direction. A visible face with uncertain gaze does not count as absence.
+Calibration pauses away dimming. Camera errors, stopped frames or a covered/dark
+lens do not accumulate confirmed absence; stopping the app restores all screens.
+
+The tray menu offers Open, Start/Stop focus, Settings, and Quit. Launching the
+app again opens the existing window instead of starting another camera session.
+
+## Calibration and validation
+
+Each accepted session adds numeric training samples to its profile. Validation
+samples are kept separately and never used to fit the model. Sessions/screens
+are weighted equally when scoring candidates. By default an update must improve
+mean validation accuracy by more than 0.5 percentage points while lowering no
+screen by more than 2 points. A first model needs at least 85% mean accuracy and
+70% on every screen. Rejected or cancelled candidate samples are discarded.
+
+These rules compare the collected checks. They do **not** guarantee equivalent
+accuracy during future work. Collect different natural postures and times of
+day, and pay attention to incorrect dimming as well as the score.
+
+## Data and privacy
+
+- Camera frames are processed in memory; the app does not save video or photos.
+- Profiles store numeric pose/direction samples, targets, validation results,
+  and models. Recent diagnostic snapshots may contain numeric pose features.
+- New installations store data in `%LOCALAPPDATA%\MonitorFocus` on Windows.
+  Existing source checkouts with a `data` folder keep using it for compatibility.
+- Set `MONITOR_FOCUS_DATA_DIR` to choose a different data location.
+- `.gitignore` excludes local data, environments, logs and the reference checkout.
+  Do not manually upload your private profile/diagnostic files.
+
+## Development
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m build
+```
+
+Tests use synthetic geometry and camera doubles; they do not start your webcam.
+The Windows CI workflow runs the suite with Qt's offscreen backend. A physical
+multi-display integration test is skipped on single-display test hosts.
+
+Historical implementation notes: [Korean development notes](docs/DEVELOPMENT.ko.md).
+
+## License and acknowledgements
+
+MIT — see [LICENSE](LICENSE). The face-landmark engine is based on
+[bugraskl/eye-tracker](https://github.com/bugraskl/eye-tracker), pinned to commit
+`9644527092573c24f6020dda2df447a74bea29af`. It includes separately licensed
+model data. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

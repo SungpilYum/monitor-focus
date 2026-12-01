@@ -1,0 +1,164 @@
+"""Compact dashboard and tray artwork, independent of tracking logic."""
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame
+from i18n import Label as QLabel, Button as QPushButton, tr
+
+STYLE = '''
+QMainWindow, QDialog, QWidget#dashboard { background: #10171b; color: #eaf2f2; }
+QWidget { font-family: 'Segoe UI'; font-size: 13px; }
+QLabel { color: #c4d0d4; background: transparent; }
+QLabel#brand { color: #f2faf8; font-size: 20px; font-weight: 600; }
+QLabel#eyebrow { color: #7caaa1; font-size: 11px; font-weight: 600; }
+QLabel#headline { color: #f1f8f6; font-size: 29px; font-weight: 600; }
+QLabel#caption { color: #84979d; font-size: 12px; }
+QLabel#pill { color: #b5c6c8; background: #243136; border-radius: 11px; padding: 5px 12px; }
+QFrame#card { background: #172126; border: 1px solid #29383d; border-radius: 18px; }
+QPushButton { color: #dbe7e8; background: #1d2b30; border: 1px solid #33454b;
+ border-radius: 11px; padding: 11px 17px; font-weight: 600; }
+QPushButton:hover { background: #283b40; border-color: #52706f; }
+QPushButton:pressed { background: #34494c; }
+QPushButton:disabled { color: #63797d; background: #1b252a; border-color: #28363b; }
+QPushButton#primary { color: #0c2822; background: #8ce5c5; border: none; font-size: 15px; padding: 15px; }
+QPushButton#primary:hover { background: #b0f2da; }
+QPushButton#primary[running='true'] { color: #f6d4c5; background: #503d36; }
+QPushButton#primary[running='true']:hover { background: #674a40; }
+QPushButton#gear { font-size: 20px; padding: 4px; border-radius: 10px; }
+QScrollArea, QScrollArea > QWidget > QWidget { background: #10171b; border: none; }
+QComboBox, QSpinBox, QDoubleSpinBox { background: #1c2b31; color: #e1eeeb; border: 1px solid #3a5157;
+ border-radius: 6px; padding: 8px; min-height: 19px; }
+QComboBox QAbstractItemView { background: #1c2b31; color: #e1eeeb; selection-background-color: #34564c; }
+QCheckBox { color: #d1e0e0; spacing: 9px; padding: 4px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #67827e; border-radius: 4px; }
+QCheckBox::indicator:checked { background: #8ce5c5; }
+QMenu { background: #172126; color: #e1eeeb; border: 1px solid #33454b; padding: 6px; }
+QMenu::item { padding: 8px 24px; border-radius: 5px; }
+QMenu::item:selected { background: #34564c; }
+QToolTip { background: #24383d; color: white; border: 1px solid #52706f; padding: 6px; }
+QScrollBar:vertical { background: #142025; width: 8px; margin: 0; border: none; }
+QScrollBar::handle:vertical { background: #40595b; min-height: 32px; border-radius: 4px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+'''
+
+
+def app_icon(active=False):
+    pixmap = QPixmap(64,64)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setBrush(QColor('#142b29'))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(2,2,60,60,16,16)
+    color = QColor('#8ce5c5' if active else '#95b2ad')
+    p.setPen(QPen(color,3))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(12,15,40,29,6,6)
+    p.drawLine(25,51,39,51)
+    p.drawLine(32,44,32,51)
+    p.setBrush(color)
+    p.drawEllipse(27,24,10,10)
+    p.end()
+    return QIcon(pixmap)
+
+
+class MonitorMap(QWidget):
+    def __init__(self,monitors):
+        super().__init__()
+        self.monitors = monitors
+        self.active = None
+        self.setMinimumHeight(145)
+
+    def paintEvent(self,event):
+        if not self.monitors:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        left = min(m.rect.x for m in self.monitors)
+        top = min(m.rect.y for m in self.monitors)
+        right = max(m.rect.right for m in self.monitors)
+        bottom = max(m.rect.bottom for m in self.monitors)
+        scale = min((self.width()-24)/(right-left),(self.height()-30)/(bottom-top))
+        x0 = (self.width()-(right-left)*scale)/2
+        y0 = (self.height()-(bottom-top)*scale)/2-6
+        for m in self.monitors:
+            r = m.rect
+            rect = QRectF(x0+(r.x-left)*scale+4,y0+(r.y-top)*scale+4,
+                          r.w*scale-8,r.h*scale-8)
+            active = m.index == self.active
+            p.setBrush(QColor('#244d42' if active else '#1d2c32'))
+            p.setPen(QPen(QColor('#8ce5c5' if active else '#486067'),2))
+            p.drawRoundedRect(rect,7,7)
+            p.setPen(QColor('#baf7df' if active else '#93a9ae'))
+            p.drawText(rect,Qt.AlignmentFlag.AlignCenter,str(m.index+1))
+            p.setPen(QPen(QColor('#8ce5c5' if active else '#486067'),2))
+            p.drawLine(int(rect.center().x()),int(rect.bottom()+2),int(rect.center().x()),int(rect.bottom()+9))
+            p.drawLine(int(rect.center().x()-10),int(rect.bottom()+9),int(rect.center().x()+10),int(rect.bottom()+9))
+
+
+class Dashboard(QWidget):
+    def __init__(self,monitors):
+        super().__init__()
+        self.setObjectName('dashboard')
+        box = QVBoxLayout(self)
+        box.setContentsMargins(30,26,30,24)
+        box.setSpacing(16)
+        header = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(app_icon(True).pixmap(36,36))
+        header.addWidget(logo)
+        brand = QLabel('Monitor Focus')
+        brand.setObjectName('brand')
+        header.addWidget(brand)
+        header.addStretch()
+        self.settings = QPushButton('⚙')
+        self.settings.setObjectName('gear')
+        self.settings.setFixedSize(38,38)
+        self.settings.setToolTip(tr('설정'))
+        self.settings.setAccessibleName(tr('설정 열기'))
+        header.addWidget(self.settings)
+        box.addLayout(header)
+        box.addSpacing(9)
+        eyebrow = QLabel('A LITTLE LESS DISTRACTION')
+        eyebrow.setObjectName('eyebrow')
+        box.addWidget(eyebrow)
+        headline = QLabel('바라보는 화면만\n선명하게.')
+        headline.setObjectName('headline')
+        box.addWidget(headline)
+        caption = QLabel('시선이 머무는 동안, 나머지는 부드럽게 어두워집니다.')
+        caption.setObjectName('caption')
+        caption.setWordWrap(True)
+        box.addWidget(caption)
+        card = QFrame()
+        card.setObjectName('card')
+        inside = QVBoxLayout(card)
+        inside.setContentsMargins(18,16,18,16)
+        row = QHBoxLayout()
+        self.pill = QLabel('대기 중')
+        self.pill.setObjectName('pill')
+        row.addWidget(self.pill)
+        row.addStretch()
+        self.summary = QLabel(f'화면 {len(monitors)}개')
+        self.summary.setObjectName('caption')
+        row.addWidget(self.summary)
+        inside.addLayout(row)
+        self.map = MonitorMap(monitors)
+        inside.addWidget(self.map)
+        self.message = QLabel('작동 시작을 눌러 집중을 시작하세요.')
+        self.message.setWordWrap(True)
+        inside.addWidget(self.message)
+        box.addWidget(card)
+        self.start = QPushButton('작동 시작')
+        self.start.setObjectName('primary')
+        box.addWidget(self.start)
+        actions = QHBoxLayout()
+        self.calibrate = QPushButton('재보정')
+        self.validate = QPushButton('정확도 검증')
+        actions.addWidget(self.calibrate)
+        actions.addWidget(self.validate)
+        box.addLayout(actions)
+        box.addStretch()
+        self.footer = QLabel('창을 닫아도 트레이에서 계속 실행됩니다.')
+        self.footer.setObjectName('caption')
+        self.footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(self.footer)

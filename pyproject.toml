@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "monitor-focus-desktop"
+version = "0.1.0"
+description = "Head-first webcam tracking that gently dims other monitors while you focus."
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{name = "Monitor Focus contributors"}]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Win32 (MS Windows)",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Topic :: Desktop Environment",
+]
+dependencies = [
+  "eye-tracker @ git+https://github.com/bugraskl/eye-tracker.git@9644527092573c24f6020dda2df447a74bea29af",
+  "numpy>=1.26,<3",
+  "opencv-python-headless>=5.1,<6",
+  "PySide6-Essentials>=6.7,<7",
+  "platformdirs>=4.2,<5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2,<10", "build>=1.2"]
+
+[project.gui-scripts]
+monitor-focus = "monitor_focus:main"
+
+[tool.setuptools]
+py-modules = ["app_ui", "dimming", "fusion", "i18n", "live_monitor", "monitor_focus", "profiles", "reconstruction"]

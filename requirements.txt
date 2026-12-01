@@ -1,0 +1,2 @@
+# Install the local project and its pinned upstream gaze engine.
+-e .

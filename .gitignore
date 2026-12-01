@@ -1,0 +1,13 @@
+.venv*/
+__pycache__/
+.pytest_cache/
+data/
+reference-eye-tracker/
+.env
+.env.*
+*.log
+*.pyc
+dist/
+build/
+*.egg-info/
+.ruff_cache/
