@@ -1,5 +1,5 @@
 import pytest
-from dimming import FocusDepth, OpacityFader
+from dimming import FocusDepth, OpacityFader, exponential_depth
 
 
 def test_absence_requires_continuous_no_face_and_ignores_unknown_frames():
@@ -56,8 +56,8 @@ def test_no_face_dims_every_screen_and_return_brightens_all(tmp_path,monkeypatch
 def test_long_focus_progressively_darkens_and_is_capped():
     depth = FocusDepth()
     assert depth.update(None,0,30) == 0
-    assert depth.update(0,1,30) == .25
-    assert depth.update(0,16,30) == .625
+    assert depth.update(0,1,30) == 0
+    assert depth.update(0,16,30) == pytest.approx(exponential_depth(.5))
     assert depth.update(0,31,30) == 1.
     assert depth.update(0,100,30) == 1.
 
@@ -70,13 +70,21 @@ def test_scanning_resets_depth_and_short_gap_does_not_add_focus_time():
     assert depth.update(0,10.5,30) == before
     assert depth.update(0,11.5,30) > before
     assert depth.update(None,12,30) == 0
-    assert depth.update(1,15,30) == .25
+    assert depth.update(1,15,30) == 0
+
+
+def test_exponential_curve_starts_at_zero_and_accelerates():
+    values = [exponential_depth(i/4) for i in range(5)]
+    assert values[0] == 0 and values[-1] == 1
+    changes = [b-a for a,b in zip(values,values[1:])]
+    assert all(a < b for a,b in zip(changes,changes[1:]))
+    assert values[1] < .04 and values[2] < .13
 
 
 def test_brightening_is_twice_as_fast_for_same_opacity_difference():
     fader = OpacityFader()
     fader.set_target(.6)
-    assert fader.step(.4,.6,1.6) == pytest.approx(.15)
+    assert fader.step(.4,.6,1.6) == pytest.approx(.6*exponential_depth(.25))
     assert fader.step(1.2,.6,1.6) == pytest.approx(.6)
     fader.set_target(0)
     assert fader.step(.2,.6,1.6) == pytest.approx(.45)
@@ -88,12 +96,26 @@ def test_direction_reversal_continues_from_current_opacity():
     fader.set_target(.6)
     fader.step(.4,.6,1.6)
     fader.set_target(0)
-    assert fader.current == pytest.approx(.15)
-    assert fader.step(.1,.6,1.6) == pytest.approx(.075)
+    before = .6*exponential_depth(.25)
+    assert fader.current == pytest.approx(before)
+    assert fader.step(.01,.6,1.6) == pytest.approx(before-.0075)
     fader.set_target(.3)
-    assert fader.step(.1,.6,1.6) == pytest.approx(.1125)
+    current = fader.current
+    assert current < fader.step(.1,.6,1.6) < .3
     fader.set_target(0,immediate=True)
     assert fader.current == fader.target == 0
+
+
+def test_partial_dimming_accelerates_and_restores_in_half_the_transition_time():
+    fader = OpacityFader()
+    fader.set_target(.3)
+    values = [0.]+[fader.step(.2,.6,1.6) for _ in range(4)]
+    increases = [b-a for a,b in zip(values,values[1:])]
+    assert all(a < b for a,b in zip(increases,increases[1:]))
+    assert values[-1] == pytest.approx(.3)
+    fader.set_target(0)
+    assert fader.step(.2,.6,1.6) == pytest.approx(.15)
+    assert fader.step(.2,.6,1.6) == pytest.approx(0)
 
 
 def test_overlay_fades_and_disappears_only_after_recovery(tmp_path,monkeypatch):
@@ -106,6 +128,7 @@ def test_overlay_fades_and_disappears_only_after_recovery(tmp_path,monkeypatch):
         w.close()
         pytest.skip('Requires two physical/virtual displays for the overlay integration check')
     w.apply_dimming(0,now=1)
+    w.apply_dimming(0,now=16)
     overlay = w.overlays[-1]
     overlay.animate(.2,.6,1.6)
     before = overlay.fader.current

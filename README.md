@@ -83,8 +83,14 @@ For a version-pinned development environment:
 
 All timing, maximum darkness, camera/profile controls, detailed diagnostics,
 tracking methods and 3D monitoring live in Settings. Default dimming begins
-after 3 seconds of sustained focus, starts at 25% of the maximum darkness,
-and deepens over 30 seconds. Brightening uses twice the opacity change rate.
+after 3 seconds of sustained focus, starts at zero darkness,
+and deepens over 30 seconds using an exponential curve. Darkness increases very
+slowly at first, then accelerates toward the configured maximum.
+The normalized curve is `(exp(4*t/T)-1)/(exp(4)-1)` for `0 <= t <= T`.
+At 25% / 50% / 75% of the focus time it reaches approximately 3% / 12% / 36%
+of maximum darkness. Away-dimming transitions use the same accelerating curve.
+Brightening keeps its faster linear restore rate; the same fixed opacity change
+is restored in half the nominal dimming transition time.
 Existing user settings are preserved across upgrades.
 
 Away dimming uses received camera observations, not just an inability to map a
