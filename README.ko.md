@@ -85,6 +85,10 @@ py -3.12 -m venv .venv
 
 ## 개발·라이선스
 
+Monitor Focus는 **SungpilYum이 기획하고 OpenAI Codex의 코딩 도움으로 개발**했습니다.
+구현·디버깅·테스트·문서 작성에는 OpenAI Codex를 활용했으며,
+제품 방향 결정과 실제 웹캠 환경 검증은 SungpilYum이 진행했습니다.
+
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q

@@ -129,6 +129,10 @@ Historical implementation notes: [Korean development notes](docs/DEVELOPMENT.ko.
 
 ## License and acknowledgements
 
+Monitor Focus was developed by SungpilYum with AI-assisted coding by
+**OpenAI Codex**, including implementation, debugging, testing, and documentation.
+Product direction and hands-on webcam validation were provided by SungpilYum.
+
 MIT — see [LICENSE](LICENSE). The face-landmark engine is based on
 [bugraskl/eye-tracker](https://github.com/bugraskl/eye-tracker), pinned to commit
 `9644527092573c24f6020dda2df447a74bea29af`. It includes separately licensed
