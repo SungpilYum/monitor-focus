@@ -8,7 +8,7 @@ English · [한국어](README.ko.md)
 
 **[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
 
-1. Download **Monitor-Focus-0.3.0-Windows-x64.zip** from the release's Assets.
+1. Download **Monitor-Focus-0.3.1-Windows-x64.zip** from the release's Assets.
 2. Right-click the ZIP → **Extract All**.
 3. Double-click **Monitor Focus.exe** in the extracted folder.
 4. Choose **Recalibrate**, then **LOCK IN**.
@@ -43,10 +43,12 @@ twice as fast as they dim.
   look at one screen, only the other icons gradually darken over the focus-delay
   interval. LOCKED IN adds a mint outline to the focused screen. This is a
   preview of focus detection, independent of actual display dimming.
-- **On-screen tracking feedback:** a translucent, click-through line at the top
-  of the focused display grows with actual dimming. Sustained tracking loss makes
-  it gently shake and shrink; recovery smoothly restores it. Color, length,
-  thickness, opacity and the shake effect are configurable in Settings.
+- **On-screen tracking feedback:** choose a full screen border, top line or
+  bottom line. The border grows from all four corners with actual dimming,
+  becoming brighter and thicker until it encloses the focused screen. Tracking
+  loss shakes the entire indicator and gradually changes it to a warning color
+  (red by default), reaching that color before the hold expires. Shape, normal
+  and warning colors, thickness, opacity and shaking are configurable in Settings.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.

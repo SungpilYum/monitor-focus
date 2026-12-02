@@ -6,6 +6,12 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '집중 상태 표시':'Show focus indicator',
+    '집중 표시 형태':'Focus indicator shape',
+    '화면 전체 테두리':'Full screen border',
+    '상단만':'Top only',
+    '하단만':'Bottom only',
+    '집중 해제 직전 색상 선택':'Choose focus-loss warning color',
     '추적 유실 · 디밍 유지':'Tracking lost · dimming held',
     '자세를 조정해 주세요 · 기존 디밍을 유지하고 있습니다.':'Adjust your posture · existing dimming is being held.',
     '집중 중 얼굴 손실 유지·경고 시간 (초 · 0은 비활성)':'Hold locked focus and warn on face loss (seconds; 0 disables)',

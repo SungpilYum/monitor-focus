@@ -364,19 +364,32 @@ class Window(QMainWindow):
         self.transition_sensitivity.setCurrentIndex(max(0,self.transition_sensitivity.findData(
             settings.get('transition_sensitivity','normal'))))
         box.addWidget(self.transition_sensitivity)
-        self.indicator_enabled = QCheckBox('화면 상단 상태 선 표시')
+        self.indicator_enabled = QCheckBox('집중 상태 표시')
         self.indicator_enabled.setChecked(settings.get('indicator_enabled',True))
         box.addWidget(self.indicator_enabled)
+        box.addWidget(QLabel('집중 표시 형태'))
+        self.indicator_mode = QComboBox()
+        for label,value in [('화면 전체 테두리','outline'),('상단만','top'),('하단만','bottom')]:
+            self.indicator_mode.addItem(label,value)
+        self.indicator_mode.setCurrentIndex(max(0,self.indicator_mode.findData(settings.get('indicator_mode','outline'))))
+        box.addWidget(self.indicator_mode)
         self.indicator_color = settings.get('indicator_color','#8ce5c5')
         if not QColor(self.indicator_color).isValid(): self.indicator_color = '#8ce5c5'
         self.indicator_color_button = QPushButton('상태 선 색상 선택')
         self.indicator_color_button.setStyleSheet(f'border-left: 8px solid {QColor(self.indicator_color).name()};')
         self.indicator_color_button.clicked.connect(self.choose_indicator_color)
         box.addWidget(self.indicator_color_button)
+        self.indicator_warning_color = settings.get('indicator_warning_color','#ff4545')
+        if not QColor(self.indicator_warning_color).isValid(): self.indicator_warning_color = '#ff4545'
+        self.indicator_warning_color_button = QPushButton('집중 해제 직전 색상 선택')
+        self.indicator_warning_color_button.setStyleSheet(f'border-left: 8px solid {self.indicator_warning_color};')
+        self.indicator_warning_color_button.clicked.connect(self.choose_indicator_warning_color)
+        box.addWidget(self.indicator_warning_color_button)
         box.addWidget(QLabel('상태 선 최대 길이 (px)'))
         self.indicator_width = QSpinBox()
         self.indicator_width.setRange(80,1200)
         self.indicator_width.setValue(settings.get('indicator_width',300))
+        self.indicator_width.setEnabled(self.indicator_mode.currentData()!='outline')
         box.addWidget(self.indicator_width)
         box.addWidget(QLabel('상태 선 두께 (px)'))
         self.indicator_thickness = QSpinBox()
@@ -395,6 +408,7 @@ class Window(QMainWindow):
             control.valueChanged.connect(self.indicator_settings_changed)
         self.indicator_enabled.toggled.connect(self.indicator_settings_changed)
         self.indicator_shake.toggled.connect(self.indicator_settings_changed)
+        self.indicator_mode.currentIndexChanged.connect(self.indicator_settings_changed)
         self.enabled = QCheckBox('자동 디밍 사용 (다른 화면·판단 불가 시 전체 복원)')
         box.addWidget(self.enabled)
         restore = QPushButton('전체 복원 및 자동 디밍 끄기')
@@ -687,8 +701,16 @@ class Window(QMainWindow):
 
     def indicator_settings_changed(self,*_):
         self.indicator_color_button.setStyleSheet(f'border-left: 8px solid {QColor(self.indicator_color).name()};')
+        self.indicator_warning_color_button.setStyleSheet(f'border-left: 8px solid {QColor(self.indicator_warning_color).name()};')
+        self.indicator_width.setEnabled(self.indicator_mode.currentData()!='outline')
         self.save_settings()
         self.update_indicator(time.monotonic())
+
+    def choose_indicator_warning_color(self):
+        color = QColorDialog.getColor(QColor(self.indicator_warning_color),self.settings_window,tr('집중 해제 직전 색상 선택'))
+        if color.isValid():
+            self.indicator_warning_color = color.name()
+            self.indicator_settings_changed()
 
     def face_loss_settings_changed(self,*_):
         self.save_settings()
@@ -705,6 +727,7 @@ class Window(QMainWindow):
             'indicator_enabled':self.indicator_enabled.isChecked(),'indicator_color':self.indicator_color,
             'indicator_width':self.indicator_width.value(),'indicator_thickness':self.indicator_thickness.value(),
             'indicator_opacity':self.indicator_opacity.value(),'indicator_shake':self.indicator_shake.isChecked(),
+            'indicator_mode':self.indicator_mode.currentData(),'indicator_warning_color':self.indicator_warning_color,
             'face_loss_hold_seconds':self.face_loss_delay.value()
         }), encoding='utf-8')
 
@@ -758,7 +781,8 @@ class Window(QMainWindow):
                  if self.dimmed_active==monitor.index else 0.)
         valid = self.indicator_tracking and now-self.last_observation<=.4
         self.indicator.configure(self.indicator_color,self.indicator_width.value(),
-            self.indicator_thickness.value(),self.indicator_opacity.value()/100,self.indicator_shake.isChecked())
+            self.indicator_thickness.value(),self.indicator_opacity.value()/100,self.indicator_shake.isChecked(),
+            self.indicator_mode.currentData(),self.indicator_warning_color)
         self.indicator.display(monitor,valid,now,ratio,self.indicator_loss_seconds,self.face_loss_holding)
 
     def update_focus_preview(self,guess,active,now,absent=False):

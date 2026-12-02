@@ -28,6 +28,45 @@ def test_recovery_stops_shake_and_recovers_without_jumping():
     assert abs(feedback.level-.8)<1e-6
 
 
+def test_border_grows_from_all_corners_and_meets_at_edge_centers():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    view.configure('#8ce5c5',420,5,.5,True,'outline','#ff4545')
+    monitor = Monitor(0,'A',Rect(-1000,-800,1000,800))
+    view.display(monitor,True,0,.2)
+    assert view.geometry().x()==-1000 and view.geometry().y()==-800
+    assert len(view.segments())==8
+    short = view.segments()[0]
+    assert short[0]==(14,14) and short[1][0]<500
+    assert not view.mask().contains(view.rect().center())
+    view.display(monitor,True,1,1.)
+    assert view.segments()[0][1]==(500,14)
+    assert view.segments()[1][1]==(500,786)
+    assert not view.grab().isNull()
+    view.close()
+
+
+def test_loss_shakes_entire_frame_and_reaches_warning_color_before_expiry():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    view.configure('#00ff00',420,5,.5,True,'outline','#ff0000')
+    monitor = Monitor(0,'A',Rect(0,0,1000,800))
+    view.display(monitor,True,0,1.)
+    view.display(monitor,False,1,1.,10,True)
+    view.display(monitor,False,6,1.,10,True)
+    color = view.display_color()
+    assert 0<color.red()<255 and 0<color.green()<255
+    assert view.feedback.shaking and view.shake_offset()!=(0.,0.)
+    view.display(monitor,False,10.5,1.,10,True)
+    assert view.display_color().name()=='#ff0000' and view.isVisible()
+    view.display(monitor,True,10.6,1.)
+    assert view.display_color().name()=='#00ff00' and view.shake_offset()==(0.,0.)
+    view.configure('#00ff00',420,5,.5,False,'bottom')
+    view.display(monitor,True,10.7,1.)
+    assert view.y()==758 and view.width()==436 and view.mask().isEmpty()
+    view.close()
+
+
 def test_overlay_is_click_through_and_color_size_can_change():
     app = QApplication.instance() or QApplication([])
     view = FocusIndicator()
@@ -52,9 +91,15 @@ def test_indicator_settings_persist_and_neon_waits_for_applied_dimming(tmp_path,
     w.indicator_thickness.setValue(5)
     w.indicator_opacity.setValue(70)
     w.indicator_color = '#aabbcc'
+    w.indicator_mode.setCurrentIndex(w.indicator_mode.findData('bottom'))
+    w.indicator_warning_color = '#ff8800'
     w.indicator_settings_changed()
     saved = json.loads((tmp_path/'settings.json').read_text())
     assert saved['indicator_width']==450 and saved['indicator_color']=='#aabbcc'
+    assert saved['indicator_mode']=='bottom' and saved['indicator_warning_color']=='#ff8800'
+    assert w.indicator_width.isEnabled()
+    w.indicator_mode.setCurrentIndex(w.indicator_mode.findData('outline'))
+    assert not w.indicator_width.isEnabled()
     w.dashboard.map.set_preview(0,1,True)
     assert not w.dashboard.map.dimming_started
     w.dashboard.map.set_dimming_started(True)
