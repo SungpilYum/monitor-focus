@@ -42,3 +42,19 @@ Monitor Focus also depends on NumPy, OpenCV, PySide6 and platformdirs. Their
 respective license notices remain in the installed packages. This repository
 does not vendor or modify those packages. Review all bundled dependency notices
 when creating a standalone binary.
+
+## Windows binary distribution
+
+The Windows release includes a `Licenses` directory containing dependency
+license files and bundled model notices. Qt for Python (PySide6/Shiboken6) and
+Qt are used under their applicable open-source LGPL/GPL terms. The application
+uses dynamic libraries in `_internal`; compatible replacement libraries can be
+substituted there. Monitor Focus does not modify Qt or PySide6. Reverse
+engineering for debugging modifications to those LGPL libraries is permitted.
+
+- Qt for Python source and licensing: https://code.qt.io/pyside/pyside-setup.git/
+- Qt source: https://download.qt.io/archive/qt/
+- Qt for Python source releases: https://download.qt.io/official_releases/QtForPython/
+- LGPL v3: https://www.gnu.org/licenses/lgpl-3.0.html
+
+The exact bundled package versions are recorded in `BUILD.json`.

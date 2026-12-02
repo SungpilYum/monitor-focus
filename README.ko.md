@@ -4,6 +4,20 @@
 
 [English](README.md) · 한국어
 
+## Windows 다운로드 · 더블클릭으로 실행
+
+**[실행 가능한 Windows 앱 다운로드](https://github.com/SungpilYum/monitor-focus/releases/latest)**
+
+1. 릴리스의 **Assets**에서 **Monitor-Focus-0.3.0-Windows-x64.zip**을 받습니다.
+2. ZIP을 우클릭하고 **모두 압축 풀기**를 선택합니다.
+3. 압축을 푼 폴더에서 **Monitor Focus.exe**를 더블클릭합니다.
+4. **재보정**을 진행한 다음 **LOCK IN**을 누릅니다.
+
+Python·Git 설치나 터미널 명령은 필요 없습니다. EXE와 `_internal` 폴더는
+함께 두세요. Windows 10/11 x64, 웹캠, 다중 모니터가 필요합니다.
+설정과 보정은 Windows 사용자 계정에 저장되어 앱을 교체해도 유지됩니다.
+아래의 파일들은 개발용입니다. **Code → Download ZIP**은 실행 앱이 아닌 소스입니다.
+
 일반 웹캠으로 사용자가 집중하는 화면을 추정하고, 나머지 모니터를
 점점 어둡게 만드는 Windows 트레이 앱입니다. 시선을 옮기면 화면을
 다시 밝히며, 밝아지는 속도는 어두워질 때의 두 배입니다.

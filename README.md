@@ -4,6 +4,20 @@
 
 English · [한국어](README.ko.md)
 
+## Download for Windows
+
+**[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
+
+1. Download **Monitor-Focus-0.3.0-Windows-x64.zip** from the release's Assets.
+2. Right-click the ZIP → **Extract All**.
+3. Double-click **Monitor Focus.exe** in the extracted folder.
+4. Choose **Recalibrate**, then **LOCK IN**.
+
+No Python, Git, terminal, or installation is needed. Keep the EXE and `_internal`
+folder together. Requires Windows 10/11 x64, a webcam and multiple monitors.
+Settings and calibration stay in your Windows user account across app updates.
+The source files below are for developers; **Code → Download ZIP** is source code.
+
 Monitor Focus is a Windows system-tray app for multi-monitor workspaces.
 It uses an ordinary webcam to estimate which screen you are focusing on,
 then gradually dims the other screens. Look around and they brighten again,
@@ -44,15 +58,16 @@ twice as fast as they dim.
 ## Requirements
 
 - Windows 10/11, a webcam, and at least two displays in extended-desktop mode.
-- Python **3.12 recommended** and Git available on PATH.
-- Internet access for initial dependency installation. Tracking runs locally.
+- For source installation only: Python **3.12 recommended**, Git, and internet
+  access for dependency installation. The Windows release bundles everything;
+  tracking runs locally without downloading models.
 
 This is an early desktop prototype. Webcam placement, reflections, lighting,
 head pose and display arrangement affect performance. It estimates attention;
 it is not a precision or medical eye tracker. The 3D view shows a canonical
 face model fitted to your estimated pose, not a personalized anatomical scan.
 
-## Install and run
+## Run from source (developers)
 
 Clone or download the repository. In PowerShell, from its directory:
 
@@ -64,8 +79,8 @@ py -3.12 -m venv .venv
 ```
 
 The installer obtains the gaze engine from a pinned upstream Git commit; do
-not remove Git from PATH during installation. There is no standalone `.exe`
-release yet. The `monitor-focus.exe` above is the Python environment's launcher.
+not remove Git from PATH during installation. The `monitor-focus.exe` above is
+the Python environment's launcher; the standalone app is available in Releases.
 
 After installation, double-click **Monitor Focus.vbs** to launch without a
 console window. **Start Monitor Focus.cmd** is an alternative if Windows Script
