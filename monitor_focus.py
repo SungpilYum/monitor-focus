@@ -707,6 +707,12 @@ class Window(QMainWindow):
 
     def apply_dimming(self, active, now=None, valid=True, immediate=False, absent=False):
         now = time.monotonic() if now is None else now
+        # Loss warnings must never enter the release/away brightness paths.
+        if self.face_loss_holding and self.enabled.isChecked() and self.dimmed_active is not None:
+            self.focus_depth.update(self.dimmed_active,now,self.focus_ramp.value(),False)
+            for overlay in self.overlays:
+                overlay.set_darkness(overlay.fader.current,immediate=True)
+            return
         changed_absence = self.absence_active != absent
         self.absence_active = absent
         self.dimmed_active = active
@@ -989,13 +995,14 @@ class Window(QMainWindow):
                                    self.transition_sensitivity.currentData())
         presence = None if obs.blind or self.mode or not self.enabled.isChecked() else obs.face_present
         absent = self.face_absence.update(presence,now,self.absence_delay.value())
-        eligible = not obs.face_present and not self.mode and self.enabled.isChecked()
+        tracking_lost = not obs.face_present or (not obs.usable and not obs.blink)
+        eligible = tracking_lost and not self.mode and self.enabled.isChecked()
         self.face_loss_holding = self.locked_face_loss.update(
             not eligible,now,self.dwell.active,self.face_loss_delay.value())
         if self.face_loss_holding:
             absent = False
             self.indicator_loss_seconds = self.face_loss_delay.value()
-        elif obs.face_present:
+        elif not tracking_lost:
             self.indicator_loss_seconds = None
         if self.locked_face_loss.expired:
             self.dwell = self.make_focus_controller()
