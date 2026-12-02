@@ -237,6 +237,7 @@ class Dashboard(QWidget):
         inside.addWidget(self.map)
         self.message = QLabel('',self)
         self.message.setWordWrap(True)
+        inside.addWidget(self.message)
         self.message.hide()  # Detailed messages remain available in Settings.
         box.addWidget(card)
         self.start = QPushButton('LOCK IN')
