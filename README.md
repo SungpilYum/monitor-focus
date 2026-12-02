@@ -8,7 +8,7 @@ English · [한국어](README.ko.md)
 
 **[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
 
-1. Download **Monitor-Focus-0.3.2-Windows-x64.zip** from the release's Assets.
+1. Download **Monitor-Focus-0.3.3-Windows-x64.zip** from the release's Assets.
 2. Right-click the ZIP → **Extract All**.
 3. Double-click **Monitor Focus.exe** in the extracted folder.
 4. Choose **Recalibrate**, then **LOCK IN**.
@@ -46,11 +46,12 @@ twice as fast as they dim.
 - **On-screen tracking feedback:** choose a full screen border, top line or
   bottom line. The border grows from all four corners with actual dimming,
   becoming brighter and thicker until it encloses the focused screen. Tracking
-  loss shakes the entire indicator and gradually changes it to a warning color
+  loss emits light waves inward from the fixed indicator and gradually changes it to a warning color
   (red by default), reaching that color before the hold expires. Shape, normal
-  and warning colors, thickness, opacity and shaking are configurable in Settings.
+  and warning colors, thickness, opacity and waves are configurable in Settings.
   The indicator sits flush against the screen edge by default and fades to
   transparent inward. Set the edge distance from 0 to 100 px to move it inward.
+  Top and bottom bars also fade out smoothly at both ends.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.
@@ -137,8 +138,10 @@ focus/away rules. The line does not intercept clicks or keyboard focus.
 
 When focus is already locked, **Hold locked focus and warn on face loss** keeps
 that screen and its current dimming for a configurable period (default 30 seconds,
-0 disables, maximum 300). Deepening pauses. The top line shakes more visibly and
-shrinks across this period instead of disappearing after the usual short warning.
+0 disables, maximum 300). Deepening pauses. Inward light waves warn of tracking
+loss while the fixed indicator shrinks across the hold period. The wave becomes
+stronger and reaches further inward as loss continues; the warning color is
+reached before expiry. The old shake toggle is preserved as the wave toggle.
 Seeing the face again ends the grace; a confident look at another screen still
 uses the existing screen-switch rules. After expiry, focus is released and the
 ordinary away timer takes effect (it has counted from the start of face loss).

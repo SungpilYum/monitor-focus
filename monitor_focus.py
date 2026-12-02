@@ -406,7 +406,7 @@ class Window(QMainWindow):
         self.indicator_opacity.setRange(10,100)
         self.indicator_opacity.setValue(settings.get('indicator_opacity',60))
         box.addWidget(self.indicator_opacity)
-        self.indicator_shake = QCheckBox('추적 손실 시 상태 선 흔들림')
+        self.indicator_shake = QCheckBox('추적 손실 시 안쪽 빛 파동')
         self.indicator_shake.setChecked(settings.get('indicator_shake',True))
         box.addWidget(self.indicator_shake)
         for control in (self.indicator_width,self.indicator_thickness,self.indicator_opacity,self.indicator_inset):

@@ -46,7 +46,7 @@ def test_border_grows_from_all_corners_and_meets_at_edge_centers():
     view.close()
 
 
-def test_loss_shakes_entire_frame_and_reaches_warning_color_before_expiry():
+def test_loss_emits_waves_without_moving_frame_and_reaches_warning_color():
     app = QApplication.instance() or QApplication([])
     view = FocusIndicator()
     view.configure('#00ff00',420,5,.5,True,'outline','#ff0000')
@@ -56,11 +56,12 @@ def test_loss_shakes_entire_frame_and_reaches_warning_color_before_expiry():
     view.display(monitor,False,6,1.,10,True)
     color = view.display_color()
     assert 0<color.red()<255 and 0<color.green()<255
-    assert view.feedback.shaking and view.shake_offset()!=(0.,0.)
+    assert view.feedback.shaking and view.wave_profile() is not None
+    assert view.edge_inset()==0 and view.segments()[0][0]==(0,0)
     view.display(monitor,False,10.5,1.,10,True)
     assert view.display_color().name()=='#ff0000' and view.isVisible()
     view.display(monitor,True,10.6,1.)
-    assert view.display_color().name()=='#00ff00' and view.shake_offset()==(0.,0.)
+    assert view.display_color().name()=='#00ff00' and view.wave_profile() is None
     view.configure('#00ff00',420,5,.5,False,'bottom')
     view.display(monitor,True,10.7,1.)
     assert view.y()+view.height()==800 and view.width()==436 and view.mask().isEmpty()
@@ -102,10 +103,49 @@ def test_overlay_is_click_through_and_color_size_can_change():
     view.configure('#aabbcc',420,5,.5,False)
     view.display(Monitor(0,'A',Rect(-1000,0,1000,800)),True,0,.5)
     assert view.isVisible() and view.width()==436
-    assert view.color=='#aabbcc' and view.thickness==5 and not view.shake_enabled
+    assert view.color=='#aabbcc' and view.thickness==5 and not view.wave_enabled
     assert not view.grab().isNull()
     view.clear()
     assert not view.isVisible()
+    view.close()
+
+
+def test_bar_end_fades_combine_with_inward_fade_in_both_modes():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    monitor = Monitor(0,'A',Rect(0,0,600,400))
+    for mode in ('top','bottom'):
+        view.configure('#8ce5c5',300,12,.8,True,mode)
+        view.display(monitor,True,0,1.)
+        image = view.grab().toImage()
+        a,b = view.segments()[0]
+        y = 0 if mode=='top' else view.height()-1
+        middle = int((a[0]+b[0])/2)
+        assert image.pixelColor(int(a[0])+1,y).alpha()<image.pixelColor(int(a[0])+12,y).alpha()<image.pixelColor(middle,y).alpha()
+        assert image.pixelColor(int(b[0])-2,y).alpha()<image.pixelColor(int(b[0])-12,y).alpha()<image.pixelColor(middle,y).alpha()
+        assert image.pixelColor(middle,y+9 if mode=='top' else y-9).alpha()<image.pixelColor(middle,y).alpha()
+    view.close()
+
+
+def test_wave_moves_inward_but_border_stays_flush_and_can_be_disabled():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    monitor = Monitor(0,'A',Rect(0,0,600,400))
+    view.configure('#8ce5c5',300,5,.8,True,'outline')
+    view.display(monitor,True,0,1.)
+    view.display(monitor,False,1,1.,10,True)
+    view.display(monitor,False,1.7,1.,10,True)
+    view.feedback.level=.8
+    view.feedback.loss_progress=.3
+    early = view.grab().toImage()
+    first_distance = view.wave_profile()[0]
+    view.now=2.1
+    later = view.grab().toImage()
+    assert view.wave_profile()[0]>first_distance
+    assert later.pixelColor(100,20).alpha()>early.pixelColor(100,20).alpha()
+    assert view.edge_inset()==0 and view.segments()[0][0]==(0,0)
+    view.configure('#8ce5c5',300,5,.8,False,'outline')
+    assert view.wave_profile() is None
     view.close()
 
 
