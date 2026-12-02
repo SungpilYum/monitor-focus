@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '화면 가장자리와의 간격 (px · 0은 밀착)':'Distance from screen edge (px; 0 is flush)',
     '집중 상태 표시':'Show focus indicator',
     '집중 표시 형태':'Focus indicator shape',
     '화면 전체 테두리':'Full screen border',

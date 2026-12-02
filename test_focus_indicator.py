@@ -37,11 +37,11 @@ def test_border_grows_from_all_corners_and_meets_at_edge_centers():
     assert view.geometry().x()==-1000 and view.geometry().y()==-800
     assert len(view.segments())==8
     short = view.segments()[0]
-    assert short[0]==(14,14) and short[1][0]<500
+    assert short[0]==(0,0) and short[1][0]<500
     assert not view.mask().contains(view.rect().center())
     view.display(monitor,True,1,1.)
-    assert view.segments()[0][1]==(500,14)
-    assert view.segments()[1][1]==(500,786)
+    assert view.segments()[0][1]==(500,0)
+    assert view.segments()[1][1]==(500,800)
     assert not view.grab().isNull()
     view.close()
 
@@ -63,7 +63,34 @@ def test_loss_shakes_entire_frame_and_reaches_warning_color_before_expiry():
     assert view.display_color().name()=='#00ff00' and view.shake_offset()==(0.,0.)
     view.configure('#00ff00',420,5,.5,False,'bottom')
     view.display(monitor,True,10.7,1.)
-    assert view.y()==758 and view.width()==436 and view.mask().isEmpty()
+    assert view.y()+view.height()==800 and view.width()==436 and view.mask().isEmpty()
+    view.close()
+
+
+def test_edge_flush_inward_gradient_and_configurable_gap():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    monitor = Monitor(0,'A',Rect(-400,0,400,300))
+    view.configure('#8ce5c5',300,12,.8,True,'outline')
+    view.display(monitor,True,0,1.)
+    image = view.grab().toImage()
+    assert image.pixelColor(200,0).alpha()>image.pixelColor(200,8).alpha()>image.pixelColor(200,19).alpha()
+    assert image.pixelColor(200,24).alpha()==0
+    view.configure('#8ce5c5',300,12,.8,True,'outline',inset=35)
+    view.display(monitor,True,1,1.)
+    image = view.grab().toImage()
+    assert view.segments()[0][0]==(35,35)
+    assert image.pixelColor(200,0).alpha()==0
+    assert image.pixelColor(200,35).alpha()>image.pixelColor(200,45).alpha()>0
+    assert image.pixelColor(200,59).alpha()==0
+    assert not view.mask().contains(view.rect().center())
+    for mode in ('top','bottom'):
+        view.configure('#8ce5c5',300,12,.8,False,mode,inset=10)
+        view.display(monitor,True,2,1.)
+        image = view.grab().toImage()
+        outer = 10 if mode=='top' else view.height()-11
+        inner = outer+8 if mode=='top' else outer-8
+        assert image.pixelColor(view.width()//2,outer).alpha()>image.pixelColor(view.width()//2,inner).alpha()>0
     view.close()
 
 
@@ -93,10 +120,12 @@ def test_indicator_settings_persist_and_neon_waits_for_applied_dimming(tmp_path,
     w.indicator_color = '#aabbcc'
     w.indicator_mode.setCurrentIndex(w.indicator_mode.findData('bottom'))
     w.indicator_warning_color = '#ff8800'
+    w.indicator_inset.setValue(25)
     w.indicator_settings_changed()
     saved = json.loads((tmp_path/'settings.json').read_text())
     assert saved['indicator_width']==450 and saved['indicator_color']=='#aabbcc'
     assert saved['indicator_mode']=='bottom' and saved['indicator_warning_color']=='#ff8800'
+    assert saved['indicator_inset']==25
     assert w.indicator_width.isEnabled()
     w.indicator_mode.setCurrentIndex(w.indicator_mode.findData('outline'))
     assert not w.indicator_width.isEnabled()

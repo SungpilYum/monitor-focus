@@ -1,7 +1,7 @@
 """Click-through screen-edge tracking feedback, independent of focus decisions."""
 import math
 from PySide6.QtCore import Qt,QPointF,QRectF
-from PySide6.QtGui import QColor,QPainter,QPen,QRegion
+from PySide6.QtGui import QColor,QPainter,QRegion,QLinearGradient
 from PySide6.QtWidgets import QWidget
 
 
@@ -62,11 +62,13 @@ class FocusIndicator(QWidget):
         self.warning = False
         self.mode = 'top'
         self.warning_color = '#ff4545'
+        self.inset = 0
 
-    def configure(self,color,width,thickness,opacity,shake,mode='top',warning_color='#ff4545'):
+    def configure(self,color,width,thickness,opacity,shake,mode='top',warning_color='#ff4545',inset=0):
         self.color,self.maximum_width,self.thickness,self.opacity,self.shake_enabled = color,width,thickness,opacity,shake
         self.mode = mode if mode in ('outline','top','bottom') else 'outline'
         self.warning_color = warning_color
+        self.inset = max(0,min(100,int(inset)))
 
     def display(self,monitor,valid,now,level,loss_seconds=None,warning=False):
         if self.monitor!=monitor.index:
@@ -75,13 +77,14 @@ class FocusIndicator(QWidget):
         if self.mode=='outline':
             self.setGeometry(monitor.rect.x,monitor.rect.y,monitor.rect.w,monitor.rect.h)
             # Keep the center out of the native window's visible region.
-            band = 40
+            band = self.inset+self.thickness+24
             self.setMask(QRegion(self.rect())-QRegion(self.rect().adjusted(band,band,-band,-band)))
         else:
             self.clearMask()
             width = min(self.maximum_width,max(40,monitor.rect.w-32))
-            y = monitor.rect.y+6 if self.mode=='top' else monitor.rect.y+monitor.rect.h-42
-            self.setGeometry(int(monitor.rect.x+(monitor.rect.w-width)/2)-8,y,width+16,36)
+            height = self.inset+self.thickness+24
+            y = monitor.rect.y if self.mode=='top' else monitor.rect.y+monitor.rect.h-height
+            self.setGeometry(int(monitor.rect.x+(monitor.rect.w-width)/2)-8,y,width+16,height)
         self.warning = warning
         self.feedback.update(valid,now,level,loss_seconds=loss_seconds)
         self.now = now
@@ -102,17 +105,29 @@ class FocusIndicator(QWidget):
         dx,dy = self.shake_offset()
         p.translate(dx,dy)
         level = self.feedback.level
-        lines = self.segments()
-        stroke = self.thickness*(.5+.5*level)
-        for width,alpha in ((stroke+8,.08),(stroke+4,.14),(stroke,1.)):
-            color = self.display_color()
-            color.setAlphaF(self.opacity*(.3+.7*max(level,self.feedback.loss_progress))*alpha)
-            p.setPen(QPen(color,width,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
-            if self.mode=='outline' and level>=.999:
-                p.drawRect(QRectF(14,14,self.width()-28,self.height()-28))
+        depth = (self.thickness+8)*(.5+.5*level)
+        opacity = self.opacity*(.3+.7*max(level,self.feedback.loss_progress))
+        edge = self.edge_inset()
+        for a,b in self.segments():
+            if a[1]==b[1]:
+                inward = 1 if self.mode=='top' or (self.mode=='outline' and a[1]==edge) else -1
+                start,end = QPointF(0,a[1]),QPointF(0,a[1]+inward*depth)
+                rect = QRectF(min(a[0],b[0]),min(start.y(),end.y()),abs(a[0]-b[0]),depth)
             else:
-                for a,b in lines:
-                    p.drawLine(QPointF(*a),QPointF(*b))
+                inward = 1 if a[0]==edge else -1
+                start,end = QPointF(a[0],0),QPointF(a[0]+inward*depth,0)
+                rect = QRectF(min(start.x(),end.x()),min(a[1],b[1]),depth,abs(a[1]-b[1]))
+            gradient = QLinearGradient(start,end)
+            for position,alpha in ((0,1.),(.15,.85),(.5,.3),(1,0.)):
+                color = self.display_color()
+                color.setAlphaF(opacity*alpha)
+                gradient.setColorAt(position,color)
+            p.fillRect(rect,gradient)
+
+    def edge_inset(self):
+        # Briefly move inward while shaking so an edge-flush frame stays visible.
+        guard = (6 if self.warning else 2) if self.mode=='outline' and self.feedback.shaking and self.shake_enabled else 0
+        return min(self.inset+guard,max(0.,min(self.width(),self.height())/2-1))
 
     def display_color(self):
         # Reach the warning color before the hold expires, while still visible.
@@ -132,8 +147,9 @@ class FocusIndicator(QWidget):
         if self.mode!='outline':
             length = (self.width()-16)*level
             left = (self.width()-length)/2
-            return [((left,18),(left+length,18))]
-        inset = 14.
+            y = self.inset if self.mode=='top' else self.height()-self.inset
+            return [((left,y),(left+length,y))]
+        inset = self.edge_inset()
         left,top,right,bottom = inset,inset,self.width()-inset,self.height()-inset
         horizontal,vertical = (right-left)*level/2,(bottom-top)*level/2
         # Each corner grows along both incident edges, meeting at edge centers.

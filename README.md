@@ -8,7 +8,7 @@ English · [한국어](README.ko.md)
 
 **[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
 
-1. Download **Monitor-Focus-0.3.1-Windows-x64.zip** from the release's Assets.
+1. Download **Monitor-Focus-0.3.2-Windows-x64.zip** from the release's Assets.
 2. Right-click the ZIP → **Extract All**.
 3. Double-click **Monitor Focus.exe** in the extracted folder.
 4. Choose **Recalibrate**, then **LOCK IN**.
@@ -49,6 +49,8 @@ twice as fast as they dim.
   loss shakes the entire indicator and gradually changes it to a warning color
   (red by default), reaching that color before the hold expires. Shape, normal
   and warning colors, thickness, opacity and shaking are configurable in Settings.
+  The indicator sits flush against the screen edge by default and fades to
+  transparent inward. Set the edge distance from 0 to 100 px to move it inward.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.

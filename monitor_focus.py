@@ -396,6 +396,11 @@ class Window(QMainWindow):
         self.indicator_thickness.setRange(1,12)
         self.indicator_thickness.setValue(settings.get('indicator_thickness',3))
         box.addWidget(self.indicator_thickness)
+        box.addWidget(QLabel('화면 가장자리와의 간격 (px · 0은 밀착)'))
+        self.indicator_inset = QSpinBox()
+        self.indicator_inset.setRange(0,100)
+        self.indicator_inset.setValue(settings.get('indicator_inset',0))
+        box.addWidget(self.indicator_inset)
         box.addWidget(QLabel('상태 선 불투명도 (%)'))
         self.indicator_opacity = QSpinBox()
         self.indicator_opacity.setRange(10,100)
@@ -404,7 +409,7 @@ class Window(QMainWindow):
         self.indicator_shake = QCheckBox('추적 손실 시 상태 선 흔들림')
         self.indicator_shake.setChecked(settings.get('indicator_shake',True))
         box.addWidget(self.indicator_shake)
-        for control in (self.indicator_width,self.indicator_thickness,self.indicator_opacity):
+        for control in (self.indicator_width,self.indicator_thickness,self.indicator_opacity,self.indicator_inset):
             control.valueChanged.connect(self.indicator_settings_changed)
         self.indicator_enabled.toggled.connect(self.indicator_settings_changed)
         self.indicator_shake.toggled.connect(self.indicator_settings_changed)
@@ -728,6 +733,7 @@ class Window(QMainWindow):
             'indicator_width':self.indicator_width.value(),'indicator_thickness':self.indicator_thickness.value(),
             'indicator_opacity':self.indicator_opacity.value(),'indicator_shake':self.indicator_shake.isChecked(),
             'indicator_mode':self.indicator_mode.currentData(),'indicator_warning_color':self.indicator_warning_color,
+            'indicator_inset':self.indicator_inset.value(),
             'face_loss_hold_seconds':self.face_loss_delay.value()
         }), encoding='utf-8')
 
@@ -782,7 +788,7 @@ class Window(QMainWindow):
         valid = self.indicator_tracking and now-self.last_observation<=.4
         self.indicator.configure(self.indicator_color,self.indicator_width.value(),
             self.indicator_thickness.value(),self.indicator_opacity.value()/100,self.indicator_shake.isChecked(),
-            self.indicator_mode.currentData(),self.indicator_warning_color)
+            self.indicator_mode.currentData(),self.indicator_warning_color,self.indicator_inset.value())
         self.indicator.display(monitor,valid,now,ratio,self.indicator_loss_seconds,self.face_loss_holding)
 
     def update_focus_preview(self,guess,active,now,absent=False):
