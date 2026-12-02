@@ -6,6 +6,12 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '화면 상단 상태 선 표시':'Show top-edge focus indicator',
+    '상태 선 색상 선택':'Choose indicator color',
+    '상태 선 최대 길이 (px)':'Maximum indicator length (px)',
+    '상태 선 두께 (px)':'Indicator thickness (px)',
+    '상태 선 불투명도 (%)':'Indicator opacity (%)',
+    '추적 손실 시 상태 선 흔들림':'Shake indicator when tracking is lost',
     '경계에서는 새 화면으로 전환하지 않습니다.':'Boundary observations do not switch to another screen.',
     '내부 확정 비율: ':'Confident interior coverage: ',
     '새 경계 버퍼를 사용하려면 한 번 재보정해 주세요.':'Recalibrate once to enable the new boundary buffers.',

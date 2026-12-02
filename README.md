@@ -29,6 +29,10 @@ twice as fast as they dim.
   look at one screen, only the other icons gradually darken over the focus-delay
   interval. LOCKED IN adds a mint outline to the focused screen. This is a
   preview of focus detection, independent of actual display dimming.
+- **On-screen tracking feedback:** a translucent, click-through line at the top
+  of the focused display grows with actual dimming. Sustained tracking loss makes
+  it gently shake and shrink; recovery smoothly restores it. Color, length,
+  thickness, opacity and the shake effect are configurable in Settings.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.
@@ -103,6 +107,14 @@ of maximum darkness. Away-dimming transitions use the same accelerating curve.
 Brightening keeps its faster linear restore rate; the same fixed opacity change
 is restored in half the nominal dimming transition time.
 Existing user settings are preserved across upgrades.
+
+The app's mint corner brackets move toward the screen icon during acquisition.
+They join into a glowing outline only after a non-focused display actually
+receives visible dimming. The top-edge indicator is separate: it follows actual
+overlay darkness, not acquisition progress. Brief losses under 0.4 seconds are
+ignored; longer losses shorten the indicator over 3 seconds. This is tracking
+feedback, not a measurement of attention or a replacement for the existing
+focus/away rules. The line does not intercept clicks or keyboard focus.
 
 Away dimming uses received camera observations, not just an inability to map a
 gaze direction. A visible face with uncertain gaze does not count as absence.

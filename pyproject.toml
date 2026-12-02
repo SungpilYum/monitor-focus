@@ -33,4 +33,4 @@ dev = ["pytest>=8.2,<10", "build>=1.2"]
 monitor-focus = "monitor_focus:main"
 
 [tool.setuptools]
-py-modules = ["app_ui", "boundaries", "dimming", "fusion", "i18n", "live_monitor", "monitor_focus", "profiles", "reconstruction"]
+py-modules = ["app_ui", "boundaries", "dimming", "focus_indicator", "fusion", "i18n", "live_monitor", "monitor_focus", "profiles", "reconstruction"]

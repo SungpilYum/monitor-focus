@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                               QPushButton, QLabel, QSpinBox, QDoubleSpinBox, QCheckBox, QMessageBox,
                               QComboBox, QInputDialog, QHBoxLayout, QScrollArea,
-                              QDialog, QSystemTrayIcon, QMenu)
+                              QDialog, QSystemTrayIcon, QMenu, QColorDialog)
 from eye_tracker.gaze.model import GazeModel
 from eye_tracker.types import Monitor, Rect, layout_signature
 from eye_tracker.vision.backends import create_backend
@@ -43,6 +43,7 @@ from live_monitor import LiveMonitor, preview_image
 from dimming import FocusDepth, OpacityFader, FaceAbsence
 from app_ui import Dashboard, STYLE, app_icon
 from app_ui import ClickOnlySpinBox as QSpinBox, ClickOnlyDoubleSpinBox as QDoubleSpinBox
+from focus_indicator import FocusIndicator
 from i18n import (Label as QLabel, Button as QPushButton, CheckBox as QCheckBox,
                   ComboBox as QComboBox, Dialog as QDialog, tr, set_language, retranslate)
 from platformdirs import user_data_path
@@ -237,6 +238,9 @@ class Window(QMainWindow):
         self.target = Target()
         self.target.cancelled.connect(self.cancel)
         self.target.retry_requested.connect(self.retry_target)
+        self.indicator = FocusIndicator()
+        self.indicator_monitor = None
+        self.indicator_tracking = False
         box = QVBoxLayout()
         box.addWidget(QLabel('언어 / Language'))
         self.language_select = QComboBox()
@@ -349,6 +353,37 @@ class Window(QMainWindow):
         self.transition_sensitivity.setCurrentIndex(max(0,self.transition_sensitivity.findData(
             settings.get('transition_sensitivity','normal'))))
         box.addWidget(self.transition_sensitivity)
+        self.indicator_enabled = QCheckBox('화면 상단 상태 선 표시')
+        self.indicator_enabled.setChecked(settings.get('indicator_enabled',True))
+        box.addWidget(self.indicator_enabled)
+        self.indicator_color = settings.get('indicator_color','#8ce5c5')
+        if not QColor(self.indicator_color).isValid(): self.indicator_color = '#8ce5c5'
+        self.indicator_color_button = QPushButton('상태 선 색상 선택')
+        self.indicator_color_button.setStyleSheet(f'border-left: 8px solid {QColor(self.indicator_color).name()};')
+        self.indicator_color_button.clicked.connect(self.choose_indicator_color)
+        box.addWidget(self.indicator_color_button)
+        box.addWidget(QLabel('상태 선 최대 길이 (px)'))
+        self.indicator_width = QSpinBox()
+        self.indicator_width.setRange(80,1200)
+        self.indicator_width.setValue(settings.get('indicator_width',300))
+        box.addWidget(self.indicator_width)
+        box.addWidget(QLabel('상태 선 두께 (px)'))
+        self.indicator_thickness = QSpinBox()
+        self.indicator_thickness.setRange(1,12)
+        self.indicator_thickness.setValue(settings.get('indicator_thickness',3))
+        box.addWidget(self.indicator_thickness)
+        box.addWidget(QLabel('상태 선 불투명도 (%)'))
+        self.indicator_opacity = QSpinBox()
+        self.indicator_opacity.setRange(10,100)
+        self.indicator_opacity.setValue(settings.get('indicator_opacity',60))
+        box.addWidget(self.indicator_opacity)
+        self.indicator_shake = QCheckBox('추적 손실 시 상태 선 흔들림')
+        self.indicator_shake.setChecked(settings.get('indicator_shake',True))
+        box.addWidget(self.indicator_shake)
+        for control in (self.indicator_width,self.indicator_thickness,self.indicator_opacity):
+            control.valueChanged.connect(self.indicator_settings_changed)
+        self.indicator_enabled.toggled.connect(self.indicator_settings_changed)
+        self.indicator_shake.toggled.connect(self.indicator_settings_changed)
         self.enabled = QCheckBox('자동 디밍 사용 (다른 화면·판단 불가 시 전체 복원)')
         box.addWidget(self.enabled)
         restore = QPushButton('전체 복원 및 자동 디밍 끄기')
@@ -628,6 +663,17 @@ class Window(QMainWindow):
         self.reset_dimming()
         self.save_settings()
 
+    def choose_indicator_color(self):
+        color = QColorDialog.getColor(QColor(self.indicator_color),self.settings_window,tr('상태 선 색상 선택'))
+        if color.isValid():
+            self.indicator_color = color.name()
+            self.indicator_settings_changed()
+
+    def indicator_settings_changed(self,*_):
+        self.indicator_color_button.setStyleSheet(f'border-left: 8px solid {QColor(self.indicator_color).name()};')
+        self.save_settings()
+        self.update_indicator(time.monotonic())
+
     def save_settings(self):
         DATA.mkdir(parents=True,exist_ok=True)
         (DATA / 'settings.json').write_text(json.dumps({
@@ -636,7 +682,10 @@ class Window(QMainWindow):
             'focus_ramp_seconds':self.focus_ramp.value(),'fade_seconds':self.fade_time.value(),
             'language':self.language_select.currentData(),
             'absence_delay_seconds':self.absence_delay.value(),
-            'transition_sensitivity':self.transition_sensitivity.currentData()
+            'transition_sensitivity':self.transition_sensitivity.currentData(),
+            'indicator_enabled':self.indicator_enabled.isChecked(),'indicator_color':self.indicator_color,
+            'indicator_width':self.indicator_width.value(),'indicator_thickness':self.indicator_thickness.value(),
+            'indicator_opacity':self.indicator_opacity.value(),'indicator_shake':self.indicator_shake.isChecked()
         }), encoding='utf-8')
 
     def apply_dimming(self, active, now=None, valid=True, immediate=False, absent=False):
@@ -662,7 +711,29 @@ class Window(QMainWindow):
         self.last_animation = now
         for overlay in self.overlays:
             overlay.animate(dt,self.strength.value()/100,self.fade_time.value())
+        started = (self.enabled.isChecked() and not self.absence_active and self.dimmed_active is not None and
+                   self.dashboard.map.locked and self.dashboard.map.active==self.dimmed_active and
+                   any(i!=self.dimmed_active and o.isVisible() and o.windowOpacity()>0 for i,o in enumerate(self.overlays)))
+        self.dashboard.map.set_dimming_started(started)
         self.dashboard.map.animate(dt)
+        self.update_indicator(now)
+
+    def update_indicator(self,now):
+        if (not self.indicator_enabled.isChecked() or not self.enabled.isChecked() or
+                self.worker is None or self.mode or self.pending_session or self.absence_active):
+            self.indicator.clear()
+            return
+        monitor = next((m for m in self.monitors if m.index==self.indicator_monitor),None)
+        if monitor is None:
+            self.indicator.clear()
+            return
+        values = [o.fader.current for i,o in enumerate(self.overlays) if i!=monitor.index]
+        ratio = (max(values,default=0.)/max(.01,self.strength.value()/100)
+                 if self.dimmed_active==monitor.index else 0.)
+        valid = self.indicator_tracking and now-self.last_observation<=.4
+        self.indicator.configure(self.indicator_color,self.indicator_width.value(),
+            self.indicator_thickness.value(),self.indicator_opacity.value()/100,self.indicator_shake.isChecked())
+        self.indicator.display(monitor,valid,now,ratio)
 
     def update_focus_preview(self,guess,active,now,absent=False):
         if absent:
@@ -746,6 +817,7 @@ class Window(QMainWindow):
         self.tracking_reason = reason
 
     def failed(self, message):
+        self.indicator.clear()
         self.cancel()
         self.reset_dimming(immediate=True)
         self.status.setText(message)
@@ -754,6 +826,8 @@ class Window(QMainWindow):
         self.sync_dashboard()
 
     def finished(self):
+        self.indicator.clear()
+        self.indicator_monitor = None
         self.live_monitor.clear()
         self.reset_dimming(immediate=True)
         self.worker = None
@@ -765,6 +839,8 @@ class Window(QMainWindow):
             QTimer.singleShot(0,self.close)
 
     def stop(self):
+        self.indicator.clear()
+        self.indicator_monitor = None
         self.live_monitor.clear()
         if self.worker:
             self.worker.monitor_enabled.clear()
@@ -916,6 +992,9 @@ class Window(QMainWindow):
         if absent:
             self.dwell = self.make_focus_controller()
         active = self.dwell.update(guess, now, blink=blink)
+        self.indicator_tracking = bool(obs.usable and obs.face_present and not obs.blind)
+        if active is not None or guess is not None:
+            self.indicator_monitor = active if active is not None else guess
         if self.mode:
             if self.waiting_for_retry:
                 return
@@ -1091,6 +1170,7 @@ class Window(QMainWindow):
         self.animation_timer.stop()
         self.settings_window.close()
         self.target.close()
+        self.indicator.close()
         for overlay in self.overlays:
             overlay.close()
         if self.tray:

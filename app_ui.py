@@ -114,11 +114,19 @@ class MonitorMap(QWidget):
         self.active = None
         self.progress = 0.
         self.locked = False
+        self.dimming_started = False
+        self.frame_progress = 0.
+        self.flash = 0.
         self.darkness = {}
         self.targets = {}
         self.setMinimumHeight(190)
 
     def set_preview(self,monitor=None,progress=0.,locked=False):
+        if monitor!=self.active:
+            self.frame_progress = 0.
+            self.flash = 0.
+        if monitor!=self.active or not locked:
+            self.dimming_started = False
         self.active = monitor
         self.progress = max(0.,min(1.,progress))
         self.locked = locked and monitor is not None
@@ -126,7 +134,14 @@ class MonitorMap(QWidget):
                         for m in self.monitors}
         self.update()
 
+    def set_dimming_started(self,started):
+        if started and not self.dimming_started:
+            self.flash = 1.
+        self.dimming_started = started
+
     def animate(self,dt):
+        self.frame_progress += max(-dt*2.,min(dt*2.,self.progress-self.frame_progress))
+        self.flash = max(0.,self.flash-dt*1.8)
         for index,target in self.targets.items():
             current = self.darkness.get(index,0.)
             step = max(0.,dt)*4.
@@ -151,23 +166,32 @@ class MonitorMap(QWidget):
                           r.w*scale-8,r.h*scale-8)
             active = m.index == self.active
             locked = active and self.locked
+            closed = locked and self.dimming_started
             amount = self.darkness.get(m.index,0.)
             bright,dark = QColor('#b5c6c8'),QColor('#1d2c32')
             fill = QColor(*[round(a+(b-a)*amount) for a,b in zip(bright.getRgb()[:3],dark.getRgb()[:3])])
             p.setBrush(fill)
-            p.setPen(QPen(QColor('#8ce5c5' if locked else '#486067'),2 if locked else 1.4))
+            p.setPen(QPen(QColor('#8ce5c5' if closed else '#486067'),2 if closed else 1.4))
             p.drawRoundedRect(rect,7,7)
             p.setPen(QColor('#10171b' if amount<.55 else '#84979d'))
             p.drawText(rect,Qt.AlignmentFlag.AlignCenter,str(m.index+1))
             p.setPen(QPen(QColor('#8ce5c5' if locked else '#486067'),2))
             p.drawLine(int(rect.center().x()),int(rect.bottom()+2),int(rect.center().x()),int(rect.bottom()+9))
             p.drawLine(int(rect.center().x()-10),int(rect.bottom()+9),int(rect.center().x()+10),int(rect.bottom()+9))
-            if locked:
+            if closed:
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                for width,alpha in ((10,.08+self.flash*.08),(6,.15+self.flash*.12),(2.5,.85)):
+                    color = QColor('#8ce5c5')
+                    color.setAlphaF(alpha)
+                    p.setPen(QPen(color,width))
+                    p.drawRoundedRect(rect,7,7)
+            elif active:
                 p.setPen(QPen(QColor('#8ce5c5'),2.5))
-                for x,y,dx,dy in ((rect.left()-5,rect.top()-5,1,1),
-                                  (rect.right()+5,rect.top()-5,-1,1),
-                                  (rect.left()-5,rect.bottom()+5,1,-1),
-                                  (rect.right()+5,rect.bottom()+5,-1,-1)):
+                gap = 2.+12.*(1.-self.frame_progress)
+                for x,y,dx,dy in ((rect.left()-gap,rect.top()-gap,1,1),
+                                  (rect.right()+gap,rect.top()-gap,-1,1),
+                                  (rect.left()-gap,rect.bottom()+gap,1,-1),
+                                  (rect.right()+gap,rect.bottom()+gap,-1,-1)):
                     p.drawLine(int(x),int(y),int(x+dx*11),int(y))
                     p.drawLine(int(x),int(y),int(x),int(y+dy*11))
 
