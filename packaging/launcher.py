@@ -16,6 +16,7 @@ def run():
         app = QApplication([])
         backend = FusionBackend()
         observation = backend.process(np.zeros((480,640,3),dtype=np.uint8),0.)
+        backend.close()
         window = Window()
         window.show()
         app.processEvents()
