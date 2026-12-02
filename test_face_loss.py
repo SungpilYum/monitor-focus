@@ -68,10 +68,27 @@ def test_locked_loss_preserves_focus_opacity_and_clock_then_away_resumes(tmp_pat
     assert [o.fader.current for o in w.overlays]==original
     assert w.overlays[-1].isVisible()
     assert not w.absence_active and w.focus_depth.elapsed==elapsed
+    w.update_focus_preview(None,0,clock[0])
+    assert '3s' in w.dashboard.pill.text()
+    assert not w.dashboard.message.isHidden()
+    # Delayed frames and usable but out-of-calibration poses also retain dimming.
+    clock[0]=17.4
+    w.observe(Observation(timestamp=15,face_count=1))
+    assert w.face_loss_holding and w.dimmed_active==0
+    clock[0]=17.5
+    w.observe(Observation(timestamp=17.5,face_count=1,quality=1,
+        features=np.array([170,170,0,0,0,60.])))
+    assert w.face_loss_holding and w.dimmed_active==0
+    assert [o.fader.current for o in w.overlays]==original
+    # A timeout that predates the warning must not unlock on recovery.
+    w.dwell.blink_since=9
     clock[0]=18
     w.observe(Observation(timestamp=18,face_count=1,quality=1,
         features=np.array([0,0,0,0,0,60.])))
     assert not w.face_loss_holding and w.dimmed_active==0
+    w.update_focus_preview(0,0,clock[0])
+    assert w.dashboard.pill.text()=='LOCKED IN'
+    assert w.dashboard.message.isHidden()
     clock[0]=20
     missing()
     clock[0]=30.1

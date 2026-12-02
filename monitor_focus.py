@@ -18,6 +18,7 @@ import time
 import threading
 import hashlib
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -667,6 +668,8 @@ class Window(QMainWindow):
         self.apply_dimming(None,immediate=immediate)
         if hasattr(self,'dashboard'):
             self.dashboard.map.set_preview()
+            self.dashboard.message.hide()
+            self.dashboard.pill.setStyleSheet('')
 
     def make_focus_controller(self):
         cls = BoundaryFocus if isinstance(self.model,BoundaryModel) else Dwell
@@ -777,6 +780,18 @@ class Window(QMainWindow):
             if self.dwell.candidate is None:
                 self.dashboard.map.set_preview()
             self.dashboard.pill.setText('FOCUSING')
+
+        warning = self.face_loss_holding
+        self.dashboard.message.setVisible(warning)
+        if warning:
+            remaining = max(0.,self.face_loss_delay.value()-(now-self.locked_face_loss.started))
+            self.dashboard.pill.setText(tr('추적 유실 · 디밍 유지')+f' {remaining:.0f}s')
+            self.dashboard.pill.setStyleSheet('color: #ffd28c; background: #493b28;')
+            self.dashboard.message.setText(tr('자세를 조정해 주세요 · 기존 디밍을 유지하고 있습니다.'))
+        else:
+            self.dashboard.pill.setStyleSheet('')
+        if self.tray:
+            self.tray.setToolTip('Monitor Focus · '+self.dashboard.pill.text())
 
     def load(self):
         self.model = None
@@ -983,8 +998,11 @@ class Window(QMainWindow):
             return
         now = time.monotonic()
         if now - obs.timestamp > 0.6:
-            self.reset_dimming()
-            return
+            if self.dwell.active is None or self.mode or not self.enabled.isChecked():
+                self.reset_dimming()
+                return
+            # A delayed camera frame is tracking loss, not an instruction to unlock.
+            obs = replace(obs,timestamp=now,face_count=0,features=None,quality=0.,blink=False,blind=True)
         self.last_observation = obs.timestamp
         self.last_frame_size = obs.frame_size
         if self.pending_session is not None:
@@ -995,8 +1013,10 @@ class Window(QMainWindow):
                                    self.transition_sensitivity.currentData())
         presence = None if obs.blind or self.mode or not self.enabled.isChecked() else obs.face_present
         absent = self.face_absence.update(presence,now,self.absence_delay.value())
-        tracking_lost = not obs.face_present or (not obs.usable and not obs.blink)
+        tracking_lost = not obs.face_present or (not obs.blink and (not obs.usable or mapping['monitor'] is None))
         eligible = tracking_lost and not self.mode and self.enabled.isChecked()
+        was_holding = self.face_loss_holding
+        loss_started = self.locked_face_loss.started
         self.face_loss_holding = self.locked_face_loss.update(
             not eligible,now,self.dwell.active,self.face_loss_delay.value())
         if self.face_loss_holding:
@@ -1004,6 +1024,14 @@ class Window(QMainWindow):
             self.indicator_loss_seconds = self.face_loss_delay.value()
         elif not tracking_lost:
             self.indicator_loss_seconds = None
+            if was_holding:
+                # Recovery must not replay the pre-loss timeout or count lost time.
+                if isinstance(self.dwell,Dwell):
+                    self.dwell.blink_since = None
+                    self.dwell.since += max(0.,now-loss_started)
+                else:
+                    self.dwell.last_time = now
+                    self.dwell.last_candidate = None
         if self.locked_face_loss.expired:
             self.dwell = self.make_focus_controller()
         if now - self.last_diagnostic_save >= 2:
@@ -1017,7 +1045,12 @@ class Window(QMainWindow):
                     'usable':bool(obs.usable), 'blink':bool(obs.blink),
                     'engine':self.engine.currentData(), 'mode':self.mode,
                     'features':obs.features.tolist() if obs.features is not None else None,
-                    'mapping':mapping,'absence_dimming':absent,'locked_face_loss_hold':self.face_loss_holding
+                    'mapping':mapping,'absence_dimming':absent,'locked_face_loss_hold':self.face_loss_holding,
+                    'locked_monitor':self.dwell.active,
+                    'loss_hold_seconds':self.face_loss_delay.value(),
+                    'loss_remaining_seconds':max(0.,self.face_loss_delay.value()-(now-self.locked_face_loss.started))
+                        if self.face_loss_holding else 0.,
+                    'overlay_opacities':[o.fader.current for o in self.overlays]
                 }, ensure_ascii=False, indent=2), encoding='utf-8')
             except OSError:
                 pass
@@ -1026,7 +1059,7 @@ class Window(QMainWindow):
         if absent:
             self.dwell = self.make_focus_controller()
         active = (self.dwell.active if self.face_loss_holding else self.dwell.update(guess,now,blink=blink))
-        self.indicator_tracking = bool(obs.usable and obs.face_present and not obs.blind)
+        self.indicator_tracking = bool(obs.usable and obs.face_present and not obs.blind and not self.face_loss_holding)
         if active is not None or guess is not None:
             self.indicator_monitor = active if active is not None else guess
         if self.mode:
@@ -1085,7 +1118,8 @@ class Window(QMainWindow):
                 message = f'{self.dimmed_active+1}번 화면에 집중 중 · 나머지 화면을 부드럽게 어둡게 합니다.'
             else:
                 message = f'{guess+1}번 화면을 바라보고 있어요.'
-            self.dashboard.message.setText(message)
+            if not self.face_loss_holding:
+                self.dashboard.message.setText(message)
         self.status.setText(f'{state} | 얼굴 {obs.face_count} | 품질 {obs.quality:.2f} | '
                             f'추론 {obs.inference_ms:.1f} ms' +
                             f'\n{self.tracking_reason} | 입력 {obs.frame_size[0]}×{obs.frame_size[1]}' +

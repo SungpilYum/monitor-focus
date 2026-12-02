@@ -6,6 +6,8 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '추적 유실 · 디밍 유지':'Tracking lost · dimming held',
+    '자세를 조정해 주세요 · 기존 디밍을 유지하고 있습니다.':'Adjust your posture · existing dimming is being held.',
     '집중 중 얼굴 손실 유지·경고 시간 (초 · 0은 비활성)':'Hold locked focus and warn on face loss (seconds; 0 disables)',
     '화면 상단 상태 선 표시':'Show top-edge focus indicator',
     '상태 선 색상 선택':'Choose indicator color',
