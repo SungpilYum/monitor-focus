@@ -49,6 +49,10 @@ def build():
     licenses.mkdir(exist_ok=True)
     for name in ('LICENSE','THIRD_PARTY_NOTICES.md'):
         shutil.copy2(source/name,licenses/name)
+    python_license = Path(sys.base_prefix)/'LICENSE.txt'
+    if not python_license.is_file():
+        raise RuntimeError('Python runtime LICENSE.txt is required for distribution')
+    shutil.copy2(python_license,licenses/'Python-LICENSE.txt')
     for package in ('eye-tracker','numpy','opencv-python-headless','PySide6-Essentials','shiboken6','platformdirs','psutil'):
         dist = metadata.distribution(package)
         for file in dist.files or []:
