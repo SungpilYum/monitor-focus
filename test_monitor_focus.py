@@ -1,6 +1,62 @@
 from monitor_focus import Dwell
 
 
+def test_sideways_camera_rotation_is_applied_before_inference_and_preview(monkeypatch):
+    import numpy as np
+    import monitor_focus
+    from eye_tracker.types import Observation
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    source = np.arange(2*3*3,dtype=np.uint8).reshape(2,3,3)
+    for angle,turns in ((0,0),(90,-1),(180,2),(270,1)):
+        assert np.array_equal(monitor_focus.rotate_camera_frame(source,angle),np.rot90(source,turns))
+    processed,packets = [],[]
+    class Backend:
+        def process(self,frame,timestamp):
+            processed.append(frame.copy())
+            return Observation(timestamp=timestamp,face_count=0,frame_size=(frame.shape[1],frame.shape[0]))
+        def close(self): self.closed=True
+    class Capture:
+        def isOpened(self): return True
+        def set(self,*args): pass
+        def read(self): return True,source
+        def release(self): self.released=True
+    backend,cap = Backend(),Capture()
+    monkeypatch.setattr(monitor_focus,'FusionBackend',lambda:backend)
+    monkeypatch.setattr(monitor_focus.cv2,'VideoCapture',lambda *args:cap)
+    monkeypatch.setattr(monitor_focus,'preview_image',lambda frame,packet:frame.copy())
+    worker = monitor_focus.Camera(0,fusion=True,rotation=90)
+    monkeypatch.setattr(worker,'isInterruptionRequested',lambda:bool(processed))
+    worker.monitor_enabled.set()
+    worker.monitor.connect(packets.append)
+    worker.run()
+    assert np.array_equal(processed[0],np.rot90(source,-1))
+    assert np.array_equal(packets[0]['image'],processed[0])
+    assert backend.closed and cap.released
+
+
+def test_camera_rotation_preserves_old_profiles_and_separates_rotated_calibration(tmp_path,monkeypatch):
+    import json
+    import monitor_focus
+    from PySide6.QtWidgets import QApplication
+    monkeypatch.setattr(monitor_focus,'DATA',tmp_path)
+    app = QApplication.instance() or QApplication([])
+    w = monitor_focus.Window()
+    original = w.context()
+    assert 'camera_rotation' not in original
+    w.profile['context']=original
+    w.store.save(w.profile_select.currentData(),w.profile)
+    w.camera_rotation.setCurrentIndex(w.camera_rotation.findData(90))
+    assert w.context()['camera_rotation']==90 and w.model is None
+    assert w.store.load(w.profile_select.currentData())['context']==original
+    assert json.loads((tmp_path/'settings.json').read_text())['camera_rotation']==90
+    w.sync_profile_engine()
+    assert w.camera_rotation.currentData()==0 and w.context()==original
+    w.set_profile_locked(True)
+    assert not w.camera_rotation.isEnabled()
+    w.close()
+
+
 def test_reconstruction_requests_hd_without_changing_legacy_capture():
     import cv2
     from monitor_focus import configure_capture

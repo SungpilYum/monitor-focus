@@ -6,6 +6,11 @@ from PySide6.QtWidgets import QLabel, QPushButton, QCheckBox, QComboBox, QDialog
 _language = 'ko'
 
 TEXT = {
+    '카메라 영상 회전 (중단 후 변경)':'Camera image rotation (stop before changing)',
+    '회전 없음':'No rotation',
+    '오른쪽으로 90°':'90° clockwise',
+    '왼쪽으로 90°':'90° counterclockwise',
+    '실시간 얼굴 모니터링에서 얼굴이 똑바로 보이도록 선택하세요. 회전을 바꾸면 새 프로필에서 재보정해 주세요.':'Choose an upright face in live monitoring. After changing rotation, calibrate a new profile.',
     '추적 손실 시 안쪽 빛 파동':'Inward light waves when tracking is lost',
     '화면 가장자리와의 간격 (px · 0은 밀착)':'Distance from screen edge (px; 0 is flush)',
     '집중 상태 표시':'Show focus indicator',

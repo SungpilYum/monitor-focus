@@ -124,17 +124,25 @@ class Dimmer(QWidget):
             self.setWindowOpacity(opacity)
 
 
+def rotate_camera_frame(frame,degrees):
+    rotations = {90:cv2.ROTATE_90_CLOCKWISE,180:cv2.ROTATE_180,270:cv2.ROTATE_90_COUNTERCLOCKWISE}
+    if degrees not in (0,90,180,270):
+        raise ValueError('Camera rotation must be 0, 90, 180 or 270 degrees')
+    return frame if degrees==0 else cv2.rotate(frame,rotations[degrees])
+
+
 class Camera(QThread):
     result = Signal(object)
     diagnostic = Signal(str)
     error = Signal(str)
     monitor = Signal(object)
 
-    def __init__(self, index, reconstruction=False, fusion=False):
+    def __init__(self, index, reconstruction=False, fusion=False, rotation=0):
         super().__init__()
         self.index = index
         self.reconstruction = reconstruction
         self.fusion = fusion
+        self.rotation = rotation
         self.monitor_enabled = threading.Event()
 
     def run(self):
@@ -152,6 +160,7 @@ class Camera(QThread):
                 ok, frame = cap.read()
                 if not ok:
                     raise RuntimeError('카메라 연결이 끊겼습니다. 중지 후 다시 시작하세요.')
+                frame = rotate_camera_frame(frame,self.rotation)
                 observation = backend.process(frame, time.monotonic())
                 self.diagnostic.emit(getattr(backend, 'last_reason',
                     '인식 정상' if observation.usable else '눈·얼굴 특징 품질 부족'))
@@ -317,6 +326,13 @@ class Window(QMainWindow):
             settings = json.loads((DATA / 'settings.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             settings = {}
+        box.addWidget(QLabel('카메라 영상 회전 (중단 후 변경)'))
+        self.camera_rotation = QComboBox()
+        for label,degrees in [('회전 없음',0),('오른쪽으로 90°',90),('180°',180),('왼쪽으로 90°',270)]:
+            self.camera_rotation.addItem(label,degrees)
+        self.camera_rotation.setCurrentIndex(max(0,self.camera_rotation.findData(settings.get('camera_rotation',0))))
+        box.addWidget(self.camera_rotation)
+        box.addWidget(QLabel('실시간 얼굴 모니터링에서 얼굴이 똑바로 보이도록 선택하세요. 회전을 바꾸면 새 프로필에서 재보정해 주세요.'))
         box.addWidget(QLabel('한 화면을 연속해서 바라본 뒤 디밍할 시간 (초)'))
         self.hold_time = QDoubleSpinBox()
         self.hold_time.setRange(0.5, 60)
@@ -471,6 +487,7 @@ class Window(QMainWindow):
         self.load()
         self.profile_select.currentIndexChanged.connect(self.profile_changed)
         self.camera_index.valueChanged.connect(self.profile_changed)
+        self.camera_rotation.currentIndexChanged.connect(self.rotation_changed)
         self.engine.currentIndexChanged.connect(self.profile_changed)
         self.language_select.currentIndexChanged.connect(self.change_language)
         if enable_tray and QSystemTrayIcon.isSystemTrayAvailable():
@@ -604,7 +621,14 @@ class Window(QMainWindow):
                 'features': self.engine.currentData()}
         if self.engine.currentData() in (VERSION,FUSION_VERSION):
             context['capture_request'] = [1280, 720]
+        rotation = self.camera_rotation.currentData() if hasattr(self,'camera_rotation') else 0
+        if rotation:
+            context['camera_rotation'] = rotation
         return context
+
+    def rotation_changed(self,*_):
+        self.profile_changed()
+        self.save_settings()
 
     def create_profile(self):
         name, ok = QInputDialog.getText(self, tr('새 프로필'), tr('프로필 이름 (예: 집 책상)'))
@@ -632,6 +656,9 @@ class Window(QMainWindow):
             self.camera_index.blockSignals(True)
             self.camera_index.setValue(context['camera'])
             self.camera_index.blockSignals(False)
+            self.camera_rotation.blockSignals(True)
+            self.camera_rotation.setCurrentIndex(max(0,self.camera_rotation.findData(context.get('camera_rotation',0))))
+            self.camera_rotation.blockSignals(False)
         version = (profile.get('context') or {}).get('features', profile.get('engine'))
         index = self.engine.findData(version)
         if index >= 0:
@@ -656,6 +683,7 @@ class Window(QMainWindow):
         self.profile_select.setEnabled(not locked)
         self.new_profile.setEnabled(not locked)
         self.engine.setEnabled(not locked)
+        self.camera_rotation.setEnabled(not locked)
 
     def get_monitors(self):
         return [Monitor(i, s.name(), Rect(s.geometry().x(), s.geometry().y(),
@@ -727,6 +755,7 @@ class Window(QMainWindow):
             'gap_seconds': self.gap_time.value(),
             'focus_ramp_seconds':self.focus_ramp.value(),'fade_seconds':self.fade_time.value(),
             'language':self.language_select.currentData(),
+            'camera_rotation':self.camera_rotation.currentData(),
             'absence_delay_seconds':self.absence_delay.value(),
             'transition_sensitivity':self.transition_sensitivity.currentData(),
             'indicator_enabled':self.indicator_enabled.isChecked(),'indicator_color':self.indicator_color,
@@ -868,7 +897,7 @@ class Window(QMainWindow):
         self.camera_index.setEnabled(False)
         self.live_monitor.clear()
         self.worker = Camera(self.camera_index.value(), self.engine.currentData() == VERSION,
-                             self.engine.currentData() == FUSION_VERSION)
+                             self.engine.currentData() == FUSION_VERSION,self.camera_rotation.currentData())
         self.worker.result.connect(self.observe)
         self.worker.diagnostic.connect(self.set_tracking_reason)
         self.worker.monitor.connect(self.update_monitor)

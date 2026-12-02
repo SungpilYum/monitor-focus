@@ -8,7 +8,7 @@ English · [한국어](README.ko.md)
 
 **[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
 
-1. Download **Monitor-Focus-0.3.4-Windows-x64.zip** from the release's Assets.
+1. Download **Monitor-Focus-0.3.5-Windows-x64.zip** from the release's Assets.
 2. Right-click the ZIP → **Extract All**.
 3. Double-click **Monitor Focus.exe** in the extracted folder.
 4. Choose **Recalibrate**, then **LOCK IN**.
@@ -55,6 +55,11 @@ twice as fast as they dim.
   Warning waves use a continuous soft glow, rounded corners and tapered ends.
 - **Scroll-safe settings:** wheel and touchpad gestures scroll the settings
   page without changing any values or dropdown selections, including open lists.
+- **Portrait/sideways cameras:** stop tracking and choose 0°, 90° clockwise,
+  180° or 90° counterclockwise under Camera image rotation. Rotation is applied
+  before face detection and to live monitoring. Check that your face is upright,
+  then calibrate a new profile after changing orientation. Existing unrotated
+  profiles remain compatible and their calibration data is preserved.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.
