@@ -116,6 +116,7 @@ def test_gui_holds_actual_darkness_at_boundary_and_absence_overrides(tmp_path,mo
     monkeypatch.setattr(monitor_focus.time,'monotonic',lambda:clock[0])
     app = QApplication.instance() or QApplication([])
     w = monitor_focus.Window()
+    w.face_loss_delay.setValue(0)  # Away-only behavior without the new locked-face grace.
     session,monitors = boundary_data()
     # Test with the actual desktop's monitor indices, using the first synthetic
     # angular region; model identity is independent of physical resolutions.

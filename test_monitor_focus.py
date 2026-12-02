@@ -105,6 +105,7 @@ def test_observation_quality_dropout_keeps_overlay_then_times_out(tmp_path, monk
     monkeypatch.setattr(monitor_focus, 'DATA', tmp_path)
     app = QApplication.instance() or QApplication([])
     w = monitor_focus.Window()
+    w.face_loss_delay.setValue(0)  # Exercise the original brief-gap policy.
     w.enabled.setChecked(True)
     w.dwell.update(0, 1)
     w.dwell.update(0, 5)

@@ -116,6 +116,16 @@ ignored; longer losses shorten the indicator over 3 seconds. This is tracking
 feedback, not a measurement of attention or a replacement for the existing
 focus/away rules. The line does not intercept clicks or keyboard focus.
 
+When focus is already locked, **Hold locked focus and warn on face loss** keeps
+that screen and its current dimming for a configurable period (default 30 seconds,
+0 disables, maximum 300). Deepening pauses. The top line shakes more visibly and
+shrinks across this period instead of disappearing after the usual short warning.
+Seeing the face again ends the grace; a confident look at another screen still
+uses the existing screen-switch rules. After expiry, focus is released and the
+ordinary away timer takes effect (it has counted from the start of face loss).
+Before any lock, normal absence behavior is unchanged. Camera errors and Stop
+still restore all screens. Changing this duration does not itself unlock focus.
+
 Away dimming uses received camera observations, not just an inability to map a
 gaze direction. A visible face with uncertain gaze does not count as absence.
 Calibration pauses away dimming. Camera errors, stopped frames or a covered/dark

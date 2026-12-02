@@ -44,6 +44,7 @@ from dimming import FocusDepth, OpacityFader, FaceAbsence
 from app_ui import Dashboard, STYLE, app_icon
 from app_ui import ClickOnlySpinBox as QSpinBox, ClickOnlyDoubleSpinBox as QDoubleSpinBox
 from focus_indicator import FocusIndicator
+from face_loss import LockedFaceLoss
 from i18n import (Label as QLabel, Button as QPushButton, CheckBox as QCheckBox,
                   ComboBox as QComboBox, Dialog as QDialog, tr, set_language, retranslate)
 from platformdirs import user_data_path
@@ -231,6 +232,9 @@ class Window(QMainWindow):
         self.dimmed_active = None
         self.focus_depth = FocusDepth()
         self.face_absence = FaceAbsence()
+        self.locked_face_loss = LockedFaceLoss()
+        self.face_loss_holding = False
+        self.indicator_loss_seconds = None
         self.absence_active = False
         self.last_animation = time.monotonic()
         self.monitors = self.get_monitors()
@@ -345,6 +349,12 @@ class Window(QMainWindow):
         self.absence_delay.setRange(1,600)
         self.absence_delay.setValue(settings.get('absence_delay_seconds',5.))
         box.addWidget(self.absence_delay)
+        box.addWidget(QLabel('집중 중 얼굴 손실 유지·경고 시간 (초 · 0은 비활성)'))
+        self.face_loss_delay = QDoubleSpinBox()
+        self.face_loss_delay.setRange(0,300)
+        self.face_loss_delay.setValue(settings.get('face_loss_hold_seconds',30.))
+        box.addWidget(self.face_loss_delay)
+        self.face_loss_delay.valueChanged.connect(self.face_loss_settings_changed)
         box.addWidget(QLabel('화면 전환 민감도 (9점 경계 보정 후 적용)'))
         self.transition_sensitivity = QComboBox()
         self.transition_sensitivity.addItem('낮음 · 집중을 오래 유지','low')
@@ -651,6 +661,9 @@ class Window(QMainWindow):
     def reset_dimming(self, *_, immediate=False):
         self.dwell = self.make_focus_controller()
         self.face_absence = FaceAbsence()
+        self.locked_face_loss = LockedFaceLoss()
+        self.face_loss_holding = False
+        self.indicator_loss_seconds = None
         self.apply_dimming(None,immediate=immediate)
         if hasattr(self,'dashboard'):
             self.dashboard.map.set_preview()
@@ -674,6 +687,9 @@ class Window(QMainWindow):
         self.save_settings()
         self.update_indicator(time.monotonic())
 
+    def face_loss_settings_changed(self,*_):
+        self.save_settings()
+
     def save_settings(self):
         DATA.mkdir(parents=True,exist_ok=True)
         (DATA / 'settings.json').write_text(json.dumps({
@@ -685,7 +701,8 @@ class Window(QMainWindow):
             'transition_sensitivity':self.transition_sensitivity.currentData(),
             'indicator_enabled':self.indicator_enabled.isChecked(),'indicator_color':self.indicator_color,
             'indicator_width':self.indicator_width.value(),'indicator_thickness':self.indicator_thickness.value(),
-            'indicator_opacity':self.indicator_opacity.value(),'indicator_shake':self.indicator_shake.isChecked()
+            'indicator_opacity':self.indicator_opacity.value(),'indicator_shake':self.indicator_shake.isChecked(),
+            'face_loss_hold_seconds':self.face_loss_delay.value()
         }), encoding='utf-8')
 
     def apply_dimming(self, active, now=None, valid=True, immediate=False, absent=False):
@@ -698,7 +715,7 @@ class Window(QMainWindow):
             fraction = 1.
         darkness = self.strength.value()/100*fraction
         for index, overlay in enumerate(self.overlays):
-            if isinstance(self.model,BoundaryModel) and active is not None and not valid and not absent:
+            if (isinstance(self.model,BoundaryModel) or self.face_loss_holding) and active is not None and not valid and not absent:
                 overlay.set_darkness(overlay.fader.current,immediate=True)
             else:
                 overlay.set_darkness(0 if not absent and (active is None or index == active) else darkness,immediate)
@@ -733,7 +750,7 @@ class Window(QMainWindow):
         valid = self.indicator_tracking and now-self.last_observation<=.4
         self.indicator.configure(self.indicator_color,self.indicator_width.value(),
             self.indicator_thickness.value(),self.indicator_opacity.value()/100,self.indicator_shake.isChecked())
-        self.indicator.display(monitor,valid,now,ratio)
+        self.indicator.display(monitor,valid,now,ratio,self.indicator_loss_seconds,self.face_loss_holding)
 
     def update_focus_preview(self,guess,active,now,absent=False):
         if absent:
@@ -972,6 +989,16 @@ class Window(QMainWindow):
                                    self.transition_sensitivity.currentData())
         presence = None if obs.blind or self.mode or not self.enabled.isChecked() else obs.face_present
         absent = self.face_absence.update(presence,now,self.absence_delay.value())
+        eligible = not obs.face_present and not self.mode and self.enabled.isChecked()
+        self.face_loss_holding = self.locked_face_loss.update(
+            not eligible,now,self.dwell.active,self.face_loss_delay.value())
+        if self.face_loss_holding:
+            absent = False
+            self.indicator_loss_seconds = self.face_loss_delay.value()
+        elif obs.face_present:
+            self.indicator_loss_seconds = None
+        if self.locked_face_loss.expired:
+            self.dwell = self.make_focus_controller()
         if now - self.last_diagnostic_save >= 2:
             self.last_diagnostic_save = now
             try:
@@ -983,7 +1010,7 @@ class Window(QMainWindow):
                     'usable':bool(obs.usable), 'blink':bool(obs.blink),
                     'engine':self.engine.currentData(), 'mode':self.mode,
                     'features':obs.features.tolist() if obs.features is not None else None,
-                    'mapping':mapping,'absence_dimming':absent
+                    'mapping':mapping,'absence_dimming':absent,'locked_face_loss_hold':self.face_loss_holding
                 }, ensure_ascii=False, indent=2), encoding='utf-8')
             except OSError:
                 pass
@@ -991,7 +1018,7 @@ class Window(QMainWindow):
         blink = bool(obs.blink)
         if absent:
             self.dwell = self.make_focus_controller()
-        active = self.dwell.update(guess, now, blink=blink)
+        active = (self.dwell.active if self.face_loss_holding else self.dwell.update(guess,now,blink=blink))
         self.indicator_tracking = bool(obs.usable and obs.face_present and not obs.blind)
         if active is not None or guess is not None:
             self.indicator_monitor = active if active is not None else guess

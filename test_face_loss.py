@@ -1,0 +1,67 @@
+import numpy as np
+from face_loss import LockedFaceLoss
+from focus_indicator import TrackingFeedback
+
+
+def test_grace_only_starts_after_lock_and_expires_without_restarting():
+    grace = LockedFaceLoss()
+    assert not grace.update(False,0,None,10)
+    assert grace.update(False,1,0,10)
+    assert grace.update(False,10.9,0,10)
+    assert not grace.update(False,11,0,10) and grace.expired
+    assert not grace.update(False,12,0,10) and grace.expired
+    assert not grace.update(True,12.1,0,10)
+    assert grace.update(False,13,0,10)
+    assert not grace.update(False,13.1,0,0)
+
+
+def test_warning_line_remains_visible_until_configured_hold_ends():
+    feedback = TrackingFeedback()
+    feedback.update(True,0,.8)
+    feedback.update(False,1,0,loss_seconds=20)
+    assert feedback.update(False,12,0,loss_seconds=20)>0
+    assert feedback.shaking
+    assert feedback.update(False,21,0,loss_seconds=20)==0
+
+
+def test_locked_loss_preserves_focus_opacity_and_clock_then_away_resumes(tmp_path,monkeypatch):
+    import monitor_focus
+    from PySide6.QtWidgets import QApplication
+    from eye_tracker.types import Observation
+    from profiles import MonitorDirectionModel
+    monkeypatch.setattr(monitor_focus,'DATA',tmp_path)
+    clock = [10.]
+    monkeypatch.setattr(monitor_focus.time,'monotonic',lambda:clock[0])
+    app = QApplication.instance() or QApplication([])
+    w = monitor_focus.Window()
+    w.model = MonitorDirectionModel([{'monitor':0,'mean':[0,0],'covariance':[[9,0],[0,9]]}])
+    w.enabled.setChecked(True)
+    w.face_loss_delay.setValue(10)
+    w.dwell.update(0,0)
+    w.dwell.update(0,4)
+    w.face_loss_delay.setValue(12)
+    assert w.dwell.active==0
+    w.face_loss_delay.setValue(10)
+    w.apply_dimming(0,now=4)
+    w.apply_dimming(0,now=9)
+    for o in w.overlays: o.animate(1,w.strength.value()/100,w.fade_time.value())
+    original = [o.fader.current for o in w.overlays]
+    elapsed = w.focus_depth.elapsed
+    def missing():
+        w.observe(Observation(timestamp=clock[0],face_count=0))
+    missing()
+    clock[0]=17
+    missing()
+    assert w.face_loss_holding and not w.absence_active and w.dimmed_active==0
+    assert [o.fader.target for o in w.overlays]==original
+    assert w.focus_depth.elapsed==elapsed
+    clock[0]=18
+    w.observe(Observation(timestamp=18,face_count=1,quality=1,
+        features=np.array([0,0,0,0,0,60.])))
+    assert not w.face_loss_holding and w.dimmed_active==0
+    clock[0]=20
+    missing()
+    clock[0]=30.1
+    missing()
+    assert not w.face_loss_holding and w.absence_active and w.dwell.active is None
+    w.close()
