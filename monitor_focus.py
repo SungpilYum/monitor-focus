@@ -208,8 +208,8 @@ class Window(QMainWindow):
                             QLocale.system().language() == QLocale.Language.Korean else 'en')
         set_language(os.environ.get('MONITOR_FOCUS_LANGUAGE') or startup_settings.get('language',default_language))
         self.setWindowTitle('Monitor Focus')
-        self.resize(520,680)
-        self.setMinimumSize(490,650)
+        self.resize(520,490)
+        self.setMinimumSize(490,460)
         self.setStyleSheet(STYLE)
         self.setWindowIcon(app_icon())
         self.quitting = False
@@ -473,6 +473,7 @@ class Window(QMainWindow):
             return
         if mode == 'validate' and self.model is None:
             self.dashboard.message.setText('먼저 재보정으로 화면을 연결해 주세요.')
+            self.dashboard.pill.setText('CALIBRATE FIRST')
             return
         if self.worker is None:
             self.pending_session = mode
@@ -487,7 +488,7 @@ class Window(QMainWindow):
             return
         running = self.worker is not None
         stopping = running and getattr(self.worker,'isInterruptionRequested',lambda: False)()
-        self.dashboard.start.setText('작동 중단' if running else '작동 시작')
+        self.dashboard.start.setText('STOP' if running else 'LOCK IN')
         self.dashboard.start.setEnabled(not stopping)
         self.dashboard.start.setProperty('running',running)
         self.dashboard.start.style().unpolish(self.dashboard.start)
@@ -499,7 +500,12 @@ class Window(QMainWindow):
                  '재보정 중' if self.mode == 'calibrate' else
                  '검증 중' if self.mode else '준비 중' if self.pending_session else
                  '자리 비움' if running and self.absence_active else '작동 중' if running else '대기 중')
-        self.dashboard.pill.setText(state)
+        code = ('CHECK CAMERA' if self.last_error else 'STOPPING' if stopping else
+                'CALIBRATING' if self.mode=='calibrate' else 'VERIFYING' if self.mode else
+                'STARTING' if self.pending_session else 'AWAY' if running and self.absence_active else
+                'CALIBRATE FIRST' if running and self.model is None else
+                'LOCKED IN' if running and self.dashboard.map.locked else 'FOCUSING' if running else 'READY')
+        self.dashboard.pill.setText(code)
         self.dashboard.summary.setText(f'화면 {len(self.monitors)}개 · '+('보정됨' if self.model else '보정 필요'))
         if self.last_error:
             self.dashboard.message.setText('카메라를 확인한 뒤 다시 시작해 주세요. 자세한 내용은 설정에서 볼 수 있습니다.')
@@ -514,9 +520,8 @@ class Window(QMainWindow):
             self.dashboard.message.setText('화면 연결이 필요합니다. 재보정을 진행해 주세요.')
         else:
             self.dashboard.message.setText('시선을 확인하고 있습니다.')
-        if not running:
-            self.dashboard.map.active = None
-            self.dashboard.map.update()
+        if not running or self.mode or self.pending_session:
+            self.dashboard.map.set_preview()
         if self.tray:
             self.tray_toggle.setText(tr('작동 중단' if running else '작동 시작'))
             self.tray_toggle.setEnabled(not stopping)
@@ -612,6 +617,8 @@ class Window(QMainWindow):
         self.dwell = self.make_focus_controller()
         self.face_absence = FaceAbsence()
         self.apply_dimming(None,immediate=immediate)
+        if hasattr(self,'dashboard'):
+            self.dashboard.map.set_preview()
 
     def make_focus_controller(self):
         cls = BoundaryFocus if isinstance(self.model,BoundaryModel) else Dwell
@@ -655,6 +662,27 @@ class Window(QMainWindow):
         self.last_animation = now
         for overlay in self.overlays:
             overlay.animate(dt,self.strength.value()/100,self.fade_time.value())
+        self.dashboard.map.animate(dt)
+
+    def update_focus_preview(self,guess,active,now,absent=False):
+        if absent:
+            self.dashboard.map.set_preview()
+            self.dashboard.pill.setText('AWAY')
+        elif self.model is None:
+            self.dashboard.map.set_preview()
+            self.dashboard.pill.setText('CALIBRATE FIRST')
+        elif active is not None:
+            self.dashboard.map.set_preview(active,1.,locked=True)
+            self.dashboard.pill.setText('LOCKED IN')
+        elif guess is not None:
+            elapsed = (self.dwell.elapsed if isinstance(self.dwell,BoundaryFocus)
+                       else max(0.,now-self.dwell.since))
+            self.dashboard.map.set_preview(guess,elapsed/self.hold_time.value())
+            self.dashboard.pill.setText('FOCUSING')
+        else:
+            if self.dwell.candidate is None:
+                self.dashboard.map.set_preview()
+            self.dashboard.pill.setText('FOCUSING')
 
     def load(self):
         self.model = None
@@ -838,6 +866,8 @@ class Window(QMainWindow):
         if time.monotonic() - self.last_observation > self.gap_time.value():
             self.reset_dimming()
             self.live_monitor.clear()
+            if self.worker is not None and not self.mode:
+                self.dashboard.pill.setText('FOCUSING')
         if self.mode and not self.waiting_for_retry and time.monotonic() - self.started >= 3.5:
             if self.point_count < 12:
                 if time.monotonic() - self.started >= 10:
@@ -929,9 +959,7 @@ class Window(QMainWindow):
             target = max((o.fader.target for o in self.overlays),default=0.)
             state += f' | 디밍 집중 {self.focus_depth.elapsed:.1f}초 · 목표 어둡기 {target:.0%}'
         if self.worker is not None:
-            self.dashboard.map.active = (active if isinstance(self.model,BoundaryModel) and
-                                         active is not None else guess)
-            self.dashboard.map.update()
+            self.update_focus_preview(guess,active,now,absent)
             if absent:
                 message = '얼굴이 보이지 않아 모든 화면을 부드럽게 어둡게 합니다.'
             elif self.model is None:

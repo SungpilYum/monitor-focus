@@ -24,7 +24,11 @@ twice as fast as they dim.
 - **Away dimming:** after no face has been detected for 5 seconds, all screens
   gently dim. When a face returns, every screen brightens at the faster restore
   rate and normal focus detection starts again. Adjust the delay in Settings.
-- **Three main actions:** Start/Stop focus, Recalibrate, and Check accuracy.
+- **Three main actions:** LOCK IN / STOP, Recalibrate, and Check accuracy.
+- **Visual focus acquisition:** all screen icons start light gray. While you
+  look at one screen, only the other icons gradually darken over the focus-delay
+  interval. LOCKED IN adds a mint outline to the focused screen. This is a
+  preview of focus detection, independent of actual display dimming.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.
@@ -83,8 +87,8 @@ For a version-pinned development environment:
    per screen (about 50 seconds per screen). An existing profile needs one new
    9-point calibration to enable boundary buffers; its old model stays usable
    until a new model is accepted.
-4. Use **Start focus** to enable tracking and dimming. The same button becomes
-   **Stop focus**. Calibration/checking starts the camera if needed.
+4. Use **LOCK IN** to enable tracking and dimming. The same button becomes
+   **STOP**. Calibration/checking starts the camera if needed.
 5. Use **Check accuracy** after posture or lighting changes. If the camera or
    display layout changes, create a separate profile and recalibrate.
 

@@ -112,7 +112,26 @@ class MonitorMap(QWidget):
         super().__init__()
         self.monitors = monitors
         self.active = None
-        self.setMinimumHeight(145)
+        self.progress = 0.
+        self.locked = False
+        self.darkness = {}
+        self.targets = {}
+        self.setMinimumHeight(190)
+
+    def set_preview(self,monitor=None,progress=0.,locked=False):
+        self.active = monitor
+        self.progress = max(0.,min(1.,progress))
+        self.locked = locked and monitor is not None
+        self.targets = {m.index:(self.progress if monitor is not None and m.index!=monitor else 0.)
+                        for m in self.monitors}
+        self.update()
+
+    def animate(self,dt):
+        for index,target in self.targets.items():
+            current = self.darkness.get(index,0.)
+            step = max(0.,dt)*4.
+            self.darkness[index] = min(target,current+step) if target>current else max(target,current-step)
+        if self.isVisible(): self.update()
 
     def paintEvent(self,event):
         if not self.monitors:
@@ -131,14 +150,26 @@ class MonitorMap(QWidget):
             rect = QRectF(x0+(r.x-left)*scale+4,y0+(r.y-top)*scale+4,
                           r.w*scale-8,r.h*scale-8)
             active = m.index == self.active
-            p.setBrush(QColor('#244d42' if active else '#1d2c32'))
-            p.setPen(QPen(QColor('#8ce5c5' if active else '#486067'),2))
+            locked = active and self.locked
+            amount = self.darkness.get(m.index,0.)
+            bright,dark = QColor('#b5c6c8'),QColor('#1d2c32')
+            fill = QColor(*[round(a+(b-a)*amount) for a,b in zip(bright.getRgb()[:3],dark.getRgb()[:3])])
+            p.setBrush(fill)
+            p.setPen(QPen(QColor('#8ce5c5' if locked else '#486067'),2 if locked else 1.4))
             p.drawRoundedRect(rect,7,7)
-            p.setPen(QColor('#baf7df' if active else '#93a9ae'))
+            p.setPen(QColor('#10171b' if amount<.55 else '#84979d'))
             p.drawText(rect,Qt.AlignmentFlag.AlignCenter,str(m.index+1))
-            p.setPen(QPen(QColor('#8ce5c5' if active else '#486067'),2))
+            p.setPen(QPen(QColor('#8ce5c5' if locked else '#486067'),2))
             p.drawLine(int(rect.center().x()),int(rect.bottom()+2),int(rect.center().x()),int(rect.bottom()+9))
             p.drawLine(int(rect.center().x()-10),int(rect.bottom()+9),int(rect.center().x()+10),int(rect.bottom()+9))
+            if locked:
+                p.setPen(QPen(QColor('#8ce5c5'),2.5))
+                for x,y,dx,dy in ((rect.left()-5,rect.top()-5,1,1),
+                                  (rect.right()+5,rect.top()-5,-1,1),
+                                  (rect.left()-5,rect.bottom()+5,1,-1),
+                                  (rect.right()+5,rect.bottom()+5,-1,-1)):
+                    p.drawLine(int(x),int(y),int(x+dx*11),int(y))
+                    p.drawLine(int(x),int(y),int(x),int(y+dy*11))
 
 
 class Dashboard(QWidget):
@@ -152,7 +183,7 @@ class Dashboard(QWidget):
         logo = QLabel()
         logo.setPixmap(app_icon(True).pixmap(36,36))
         header.addWidget(logo)
-        brand = QLabel('Monitor Focus')
+        brand = QLabel('MONITOR FOCUS')
         brand.setObjectName('brand')
         header.addWidget(brand)
         header.addStretch()
@@ -163,37 +194,28 @@ class Dashboard(QWidget):
         self.settings.setAccessibleName(tr('설정 열기'))
         header.addWidget(self.settings)
         box.addLayout(header)
-        box.addSpacing(9)
-        eyebrow = QLabel('A LITTLE LESS DISTRACTION')
-        eyebrow.setObjectName('eyebrow')
-        box.addWidget(eyebrow)
-        headline = QLabel('바라보는 화면만\n선명하게.')
-        headline.setObjectName('headline')
-        box.addWidget(headline)
-        caption = QLabel('시선이 머무는 동안, 나머지는 부드럽게 어두워집니다.')
-        caption.setObjectName('caption')
-        caption.setWordWrap(True)
-        box.addWidget(caption)
+        box.addSpacing(12)
         card = QFrame()
         card.setObjectName('card')
         inside = QVBoxLayout(card)
         inside.setContentsMargins(18,16,18,16)
         row = QHBoxLayout()
-        self.pill = QLabel('대기 중')
+        row.addStretch()
+        self.pill = QLabel('READY')
         self.pill.setObjectName('pill')
         row.addWidget(self.pill)
         row.addStretch()
-        self.summary = QLabel(f'화면 {len(monitors)}개')
+        self.summary = QLabel(f'화면 {len(monitors)}개',self)
         self.summary.setObjectName('caption')
-        row.addWidget(self.summary)
+        self.summary.hide()
         inside.addLayout(row)
         self.map = MonitorMap(monitors)
         inside.addWidget(self.map)
-        self.message = QLabel('작동 시작을 눌러 집중을 시작하세요.')
+        self.message = QLabel('',self)
         self.message.setWordWrap(True)
-        inside.addWidget(self.message)
+        self.message.hide()  # Detailed messages remain available in Settings.
         box.addWidget(card)
-        self.start = QPushButton('작동 시작')
+        self.start = QPushButton('LOCK IN')
         self.start.setObjectName('primary')
         box.addWidget(self.start)
         actions = QHBoxLayout()
@@ -203,7 +225,7 @@ class Dashboard(QWidget):
         actions.addWidget(self.validate)
         box.addLayout(actions)
         box.addStretch()
-        self.footer = QLabel('창을 닫아도 트레이에서 계속 실행됩니다.')
+        self.footer = QLabel('',self)
         self.footer.setObjectName('caption')
         self.footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box.addWidget(self.footer)
+        self.footer.hide()

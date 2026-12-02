@@ -10,7 +10,7 @@ def test_runtime_switch_translates_dashboard_settings_and_returns_to_korean(tmp_
     app = QApplication.instance() or QApplication([])
     w = monitor_focus.Window()
     w.language_select.setCurrentIndex(w.language_select.findData('en'))
-    assert w.dashboard.start.text() == 'Start focus'
+    assert w.dashboard.start.text() == 'LOCK IN'
     assert w.dashboard.calibrate.text() == 'Recalibrate'
     assert w.dashboard.validate.text() == 'Check accuracy'
     assert w.settings_window.windowTitle() == 'Monitor Focus · Settings'
@@ -19,7 +19,7 @@ def test_runtime_switch_translates_dashboard_settings_and_returns_to_korean(tmp_
             for widget in root.findChildren(kind):
                 assert not re.search('[가-힣]',widget.text()),widget.text()
     w.language_select.setCurrentIndex(w.language_select.findData('ko'))
-    assert w.dashboard.start.text() == '작동 시작'
+    assert w.dashboard.start.text() == 'LOCK IN'
     assert w.settings_window.windowTitle() == 'Monitor Focus · 설정'
     w.close()
 
@@ -37,7 +37,7 @@ def test_language_persists_without_modifying_calibration_data(tmp_path,monkeypat
     w.close()
     monkeypatch.delenv('MONITOR_FOCUS_LANGUAGE')
     other = monitor_focus.Window()
-    assert other.dashboard.start.text() == 'Start focus'
+    assert other.dashboard.start.text() == 'LOCK IN'
     other.close()
 
 

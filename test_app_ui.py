@@ -36,7 +36,7 @@ def window(tmp_path,monkeypatch):
 def test_three_main_actions_and_details_only_in_settings(tmp_path,monkeypatch):
     w = window(tmp_path,monkeypatch)
     assert [w.dashboard.start.text(),w.dashboard.calibrate.text(),w.dashboard.validate.text()] == [
-        '작동 시작','재보정','정확도 검증']
+        'LOCK IN','재보정','정확도 검증']
     assert not w.dashboard.findChildren(QDoubleSpinBox)
     assert not w.settings_window.isVisible()
     w.open_settings()
@@ -52,13 +52,13 @@ def test_start_toggles_camera_and_dimming_together(tmp_path,monkeypatch):
     w.dashboard.start.click()
     camera = w.worker
     assert camera.running and w.enabled.isChecked()
-    assert w.dashboard.start.text() == '작동 중단'
+    assert w.dashboard.start.text() == 'STOP'
     w.dashboard.start.click()
     assert camera.interrupted and not w.enabled.isChecked()
     assert all(not overlay.isVisible() for overlay in w.overlays)
     camera.running = False
     camera.finished.emit()
-    assert w.worker is None and w.dashboard.start.text() == '작동 시작'
+    assert w.worker is None and w.dashboard.start.text() == 'LOCK IN'
     w.close()
 
 
