@@ -42,6 +42,7 @@ from fusion import FusionBackend, VERSION as FUSION_VERSION
 from live_monitor import LiveMonitor, preview_image
 from dimming import FocusDepth, OpacityFader, FaceAbsence
 from app_ui import Dashboard, STYLE, app_icon
+from app_ui import ClickOnlySpinBox as QSpinBox, ClickOnlyDoubleSpinBox as QDoubleSpinBox
 from i18n import (Label as QLabel, Button as QPushButton, CheckBox as QCheckBox,
                   ComboBox as QComboBox, Dialog as QDialog, tr, set_language, retranslate)
 from platformdirs import user_data_path

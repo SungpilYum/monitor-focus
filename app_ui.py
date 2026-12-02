@@ -1,8 +1,53 @@
 """Compact dashboard and tray artwork, independent of tracking logic."""
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, QEvent
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
+                              QSpinBox, QDoubleSpinBox, QStyleOptionSpinBox, QStyle)
 from i18n import Label as QLabel, Button as QPushButton, tr
+
+
+class _ClickOnlySpin:
+    """Explicit typing or one arrow click per step; no drag/wheel/hold changes."""
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.setAccelerated(False)
+        self.setAcceptDrops(False)
+        self.lineEdit().setAcceptDrops(False)
+        self.lineEdit().setDragEnabled(False)
+        self.lineEdit().installEventFilter(self)
+
+    def wheelEvent(self,event):
+        event.ignore()  # Let the settings page scroll without changing this value.
+
+    def mouseMoveEvent(self,event):
+        event.accept()
+
+    def eventFilter(self,watched,event):
+        if watched is self.lineEdit() and event.type()==QEvent.Type.MouseMove and event.buttons():
+            event.accept()
+            return True
+        return super().eventFilter(watched,event)
+
+    def mousePressEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton:
+            option = QStyleOptionSpinBox()
+            self.initStyleOption(option)
+            hit = self.style().hitTestComplexControl(QStyle.ComplexControl.CC_SpinBox,
+                option,event.position().toPoint(),self)
+            if hit in (QStyle.SubControl.SC_SpinBoxUp,QStyle.SubControl.SC_SpinBoxDown):
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self.interpretText()
+                self.stepBy(1 if hit==QStyle.SubControl.SC_SpinBoxUp else -1)
+                event.accept()
+                return  # Do not start Qt's held-button autorepeat timer.
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self,event):
+        self.mousePressEvent(event)
+
+
+class ClickOnlySpinBox(_ClickOnlySpin,QSpinBox): pass
+class ClickOnlyDoubleSpinBox(_ClickOnlySpin,QDoubleSpinBox): pass
 
 STYLE = '''
 QMainWindow, QDialog, QWidget#dashboard { background: #10171b; color: #eaf2f2; }
