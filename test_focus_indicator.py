@@ -149,6 +149,38 @@ def test_wave_moves_inward_but_border_stays_flush_and_can_be_disabled():
     view.close()
 
 
+def test_outline_free_ends_fade_while_corners_and_full_border_stay_visible():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    monitor = Monitor(0,'A',Rect(0,0,600,400))
+    view.configure('#8ce5c5',300,8,.8,False,'outline')
+    view.display(monitor,True,0,.6)
+    image = view.grab().toImage()
+    # Top-left segment ends at x=180, with a soft tail rather than a square cut.
+    assert image.pixelColor(150,0).alpha()>image.pixelColor(170,0).alpha()>image.pixelColor(179,0).alpha()
+    assert image.pixelColor(0,95).alpha()>image.pixelColor(0,115).alpha()
+    view.display(monitor,True,1,1.)
+    image = view.grab().toImage()
+    assert abs(image.pixelColor(299,0).alpha()-image.pixelColor(260,0).alpha())<=1
+    view.close()
+
+
+def test_soft_wave_has_no_dark_seam_between_corner_and_straight_edge():
+    app = QApplication.instance() or QApplication([])
+    view = FocusIndicator()
+    view.configure('#8ce5c5',300,8,.8,True,'outline')
+    monitor = Monitor(0,'A',Rect(0,0,1000,800))
+    view.display(monitor,True,0,1)
+    view.display(monitor,False,1,1,10,True)
+    view.display(monitor,False,2.4,1,10,True)
+    distance,width,_ = view.wave_profile()
+    y = round(distance+width/2)
+    image = view.grab().toImage()
+    values = [image.pixelColor(x,y).alpha() for x in range(75,250)]
+    assert max(values)>20 and max(values)-min(values)<=3
+    view.close()
+
+
 def test_indicator_settings_persist_and_neon_waits_for_applied_dimming(tmp_path,monkeypatch):
     import monitor_focus
     monkeypatch.setattr(monitor_focus,'DATA',tmp_path)

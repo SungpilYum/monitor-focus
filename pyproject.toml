@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monitor-focus-desktop"
-version = "0.3.3"
+version = "0.3.4"
 description = "Head-first webcam tracking that gently dims other monitors while you focus."
 readme = "README.md"
 requires-python = ">=3.11,<3.15"

@@ -1,8 +1,9 @@
 """Compact dashboard and tray artwork, independent of tracking logic."""
 from PySide6.QtCore import QRectF, Qt, QEvent
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-                              QSpinBox, QDoubleSpinBox, QStyleOptionSpinBox, QStyle)
+                              QSpinBox, QDoubleSpinBox, QStyleOptionSpinBox, QStyle,
+                              QScrollArea,QComboBox)
 from i18n import Label as QLabel, Button as QPushButton, tr
 
 
@@ -48,6 +49,35 @@ class _ClickOnlySpin:
 
 class ClickOnlySpinBox(_ClickOnlySpin,QSpinBox): pass
 class ClickOnlyDoubleSpinBox(_ClickOnlySpin,QDoubleSpinBox): pass
+
+
+class SettingsScrollArea(QScrollArea):
+    """Wheel gestures always scroll the page, including over focused controls/popups."""
+    def setWidget(self,widget):
+        super().setWidget(widget)
+        targets = [widget,*widget.findChildren(QWidget)]
+        for combo in widget.findChildren(QComboBox):
+            targets.extend([combo.view(),combo.view().viewport(),*combo.view().findChildren(QWidget)])
+        for target in targets:
+            target.installEventFilter(self)
+
+    def eventFilter(self,watched,event):
+        if event.type()==QEvent.Type.Wheel and watched is not self.viewport():
+            for combo in self.widget().findChildren(QComboBox):
+                if combo.view().isVisible(): combo.hidePopup()
+            position = self.viewport().mapFromGlobal(event.globalPosition().toPoint())
+            forwarded = QWheelEvent(position,event.globalPosition(),event.pixelDelta(),event.angleDelta(),
+                event.buttons(),event.modifiers(),event.phase(),event.inverted())
+            # Call the scrollbar handler directly: viewport dispatch can route the
+            # event back to the hovered control and recurse on Windows.
+            if not event.pixelDelta().isNull():
+                bar = self.verticalScrollBar()
+                bar.setValue(bar.value()-event.pixelDelta().y())
+            else:
+                self.verticalScrollBar().wheelEvent(forwarded)
+            event.accept()
+            return True
+        return super().eventFilter(watched,event)
 
 STYLE = '''
 QMainWindow, QDialog, QWidget#dashboard { background: #10171b; color: #eaf2f2; }

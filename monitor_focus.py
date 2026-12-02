@@ -42,7 +42,7 @@ from reconstruction import ReconstructionBackend, VERSION
 from fusion import FusionBackend, VERSION as FUSION_VERSION
 from live_monitor import LiveMonitor, preview_image
 from dimming import FocusDepth, OpacityFader, FaceAbsence
-from app_ui import Dashboard, STYLE, app_icon
+from app_ui import Dashboard, STYLE, app_icon, SettingsScrollArea
 from app_ui import ClickOnlySpinBox as QSpinBox, ClickOnlyDoubleSpinBox as QDoubleSpinBox
 from focus_indicator import FocusIndicator
 from face_loss import LockedFaceLoss
@@ -436,7 +436,7 @@ class Window(QMainWindow):
         controls.setLayout(box)
         for label in controls.findChildren(QLabel):
             label.setWordWrap(True)
-        scroll = QScrollArea()
+        scroll = SettingsScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(controls)
         scroll.setMinimumWidth(420)

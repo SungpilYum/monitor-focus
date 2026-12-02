@@ -8,7 +8,7 @@ English · [한국어](README.ko.md)
 
 **[Download the ready-to-run Windows app](https://github.com/SungpilYum/monitor-focus/releases/latest)**
 
-1. Download **Monitor-Focus-0.3.3-Windows-x64.zip** from the release's Assets.
+1. Download **Monitor-Focus-0.3.4-Windows-x64.zip** from the release's Assets.
 2. Right-click the ZIP → **Extract All**.
 3. Double-click **Monitor Focus.exe** in the extracted folder.
 4. Choose **Recalibrate**, then **LOCK IN**.
@@ -52,6 +52,9 @@ twice as fast as they dim.
   The indicator sits flush against the screen edge by default and fades to
   transparent inward. Set the edge distance from 0 to 100 px to move it inward.
   Top and bottom bars also fade out smoothly at both ends.
+  Warning waves use a continuous soft glow, rounded corners and tapered ends.
+- **Scroll-safe settings:** wheel and touchpad gestures scroll the settings
+  page without changing any values or dropdown selections, including open lists.
 - **Persistent profiles:** accepted calibration sessions accumulate. Candidates
   are kept only when they pass the validation rules.
 - **English and Korean:** switch immediately in Settings; the choice is saved.
